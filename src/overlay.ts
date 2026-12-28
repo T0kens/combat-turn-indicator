@@ -1,5 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
 import {CONDITIONS_KEY,TURN_METADATA_KEY,isActiveTurn,type PlayerCondition} from "./constants";
+import {getTokenDisplayName} from "./token-name";
 import "./overlay.css";
 
 const root=document.querySelector<HTMLElement>("#turn-overlay")!;
@@ -25,11 +26,12 @@ async function refresh(meta?:Record<string,unknown>){
  const m=meta??await OBR.scene.getMetadata();
  const turn=m[TURN_METADATA_KEY];
  if(!isActiveTurn(turn)){root.classList.add("is-hidden");return;}
- name.textContent=turn.name||"Unknown Character";
+ const items=await OBR.scene.items.getItems([turn.tokenId]);
+ const token=items[0];
+ name.textContent=getTokenDisplayName(token,turn.name||"Unknown Character");
  if(turn.imageUrl){image.src=turn.imageUrl;image.classList.remove("is-hidden");}
  else{image.removeAttribute("src");image.classList.add("is-hidden");}
- const items=await OBR.scene.items.getItems([turn.tokenId]);
- renderConditions(items[0]?.metadata?.[CONDITIONS_KEY]);
+ renderConditions(token?.metadata?.[CONDITIONS_KEY]);
  root.classList.remove("is-hidden");
 }
 OBR.onReady(async()=>{
@@ -40,7 +42,10 @@ OBR.onReady(async()=>{
    const turn=meta[TURN_METADATA_KEY];
    if(isActiveTurn(turn)){
     const item=items.find(candidate=>candidate.id===turn.tokenId);
-    renderConditions(item?.metadata?.[CONDITIONS_KEY]);
+    if(item){
+     name.textContent=getTokenDisplayName(item,turn.name||"Unknown Character");
+     renderConditions(item.metadata?.[CONDITIONS_KEY]);
+    }
    }
   });
  });

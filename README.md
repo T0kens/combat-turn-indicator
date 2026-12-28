@@ -1,8 +1,10 @@
-# Combat Turn Indicator — prototype 0.3.1
+# Combat Turn Indicator — prototype 0.3.2
 
 ## Features
 - Adds **Your Turn** and **End Turn** to the Character context menu.
 - Stores the active turn in shared Scene Metadata and displays a full-screen turn banner on every connected player's browser.
+- Reads the turn banner character name from the editable text label on the Owlbear token; falls back to the token item name when the label is blank.
+- Updates the turn banner on every connected player's browser when the token label is edited.
 - Adds **Manage Conditions** to a Character's context menu.
 - Stores active conditions in that Character item's metadata, so conditions remain attached to the character.
 - Includes the 15 standard D&D 5e conditions and room-wide custom conditions.
