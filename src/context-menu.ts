@@ -1,13 +1,15 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { CONTEXT_MENU_ID, ITEM_ACTIVE_KEY, TURN_METADATA_KEY } from "./constants";
+import { CONTEXT_MENU_ID, ITEM_ACTIVE_KEY, TURN_METADATA_KEY, CONDITION_MODAL_ID } from "./constants";
 import { activateTurn, endTurn } from "./turn-state";
+
+const baseUrl = import.meta.env.BASE_URL;
 
 export async function registerContextMenu(): Promise<void> {
   await OBR.contextMenu.create({
     id: CONTEXT_MENU_ID,
     icons: [
       {
-        icon: "/icons/your-turn.svg",
+        icon: `${baseUrl}icons/your-turn.svg`,
         label: "Your Turn",
         filter: {
           min: 1,
@@ -20,7 +22,7 @@ export async function registerContextMenu(): Promise<void> {
         }
       },
       {
-        icon: "/icons/end-turn.svg",
+        icon: `${baseUrl}icons/end-turn.svg`,
         label: "End Turn",
         filter: {
           min: 1,
@@ -42,6 +44,33 @@ export async function registerContextMenu(): Promise<void> {
       const active = metadata[TURN_METADATA_KEY] as { tokenId?: string } | null;
       if (active?.tokenId === item.id) await endTurn(item.id);
       else await activateTurn(item);
+    }
+  });
+
+  await OBR.contextMenu.create({
+    id: `${CONTEXT_MENU_ID}/manage-conditions`,
+    icons: [
+      {
+        icon: `${baseUrl}icons/conditions.svg`,
+        label: "Manage Conditions",
+        filter: {
+          min: 1,
+          max: 1,
+          every: [{ key: "layer", value: "CHARACTER" }]
+        }
+      }
+    ],
+    async onClick(context) {
+      if (context.items.length !== 1) return;
+      const item = context.items[0];
+      if (item.layer !== "CHARACTER") return;
+
+      await OBR.modal.open({
+        id: CONDITION_MODAL_ID,
+        url: `${baseUrl}conditions.html?itemId=${encodeURIComponent(item.id)}`,
+        width: 440,
+        height: 620
+      });
     }
   });
 }
