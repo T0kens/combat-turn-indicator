@@ -1,8 +1,8 @@
-# Combat Turn Indicator — prototype 0.3.0
+# Combat Turn Indicator — prototype 0.3.1
 
 ## Features
 - Adds **Your Turn** and **End Turn** to the Character context menu.
-- Stores the active turn in Scene Metadata and displays a full-screen turn banner.
+- Stores the active turn in shared Scene Metadata and displays a full-screen turn banner on every connected player's browser.
 - Adds **Manage Conditions** to a Character's context menu.
 - Stores active conditions in that Character item's metadata, so conditions remain attached to the character.
 - Includes the 15 standard D&D 5e conditions and room-wide custom conditions.
@@ -10,18 +10,25 @@
 - Optionally show or hide a condition badge attached to each Character token.
 - Show all active conditions for the current character in the turn banner.
 
-## Run
+## Install the hosted extension
+Add this manifest URL to Owlbear Rodeo:
+
+`https://t0kens.github.io/combat-turn-indicator/manifest.json`
+
+Enable the extension in the room. Each player who joins the room will load the extension in their own browser.
+
+## Development
 ```bash
 npm install
 npm run dev
-``
-Register `http://localhost:5173/manifest.json` as a custom extension in Owlbear Rodeo.
+```
+Register `http://localhost:5173/manifest.json` as a custom extension in Owlbear Rodeo for local development.
 
 ## Build
 ```bash
 npm run build
-``
-Host the contents of `dist/` on HTTPS and register its `manifest.json` URL.
+```
+The build output is written to `dist/`. GitHub Actions automatically publishes this folder to GitHub Pages when `feature/player-conditions` is updated.
 
 ## Notes
 - Condition editing requires UPDATE permission on the selected Character item.

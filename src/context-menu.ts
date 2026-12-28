@@ -2,14 +2,14 @@ import OBR from "@owlbear-rodeo/sdk";
 import { CONTEXT_MENU_ID, ITEM_ACTIVE_KEY, TURN_METADATA_KEY, CONDITION_MODAL_ID } from "./constants";
 import { activateTurn, endTurn } from "./turn-state";
 
-const baseUrl = import.meta.env.BASE_URL;
+const assetUrl = (path: string) => new URL(path, window.location.href).toString();
 
 export async function registerContextMenu(): Promise<void> {
   await OBR.contextMenu.create({
     id: CONTEXT_MENU_ID,
     icons: [
       {
-        icon: `${baseUrl}icons/your-turn.svg`,
+        icon: assetUrl("icons/your-turn.svg"),
         label: "Your Turn",
         filter: {
           min: 1,
@@ -22,7 +22,7 @@ export async function registerContextMenu(): Promise<void> {
         }
       },
       {
-        icon: `${baseUrl}icons/end-turn.svg`,
+        icon: assetUrl("icons/end-turn.svg"),
         label: "End Turn",
         filter: {
           min: 1,
@@ -51,7 +51,7 @@ export async function registerContextMenu(): Promise<void> {
     id: `${CONTEXT_MENU_ID}/manage-conditions`,
     icons: [
       {
-        icon: `${baseUrl}icons/conditions.svg`,
+        icon: assetUrl("icons/conditions.svg"),
         label: "Manage Conditions",
         filter: {
           min: 1,
@@ -67,7 +67,7 @@ export async function registerContextMenu(): Promise<void> {
 
       await OBR.modal.open({
         id: CONDITION_MODAL_ID,
-        url: `${baseUrl}conditions.html?itemId=${encodeURIComponent(item.id)}`,
+        url: `${assetUrl("conditions.html")}?itemId=${encodeURIComponent(item.id)}`,
         width: 440,
         height: 620
       });
