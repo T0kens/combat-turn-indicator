@@ -295,144 +295,87 @@ export async function removeHpDisplayPrototype(token: Item): Promise<void> {
 }
 
 
-/** Stage 4: complete sample HP layout using verified horizontal attachment. */
+/**
+ * Stage 4A: reproduce the exact Stage 3 marker construction.
+ * This deliberately creates ONE shape at token.position. It isolates the
+ * attachment/rendering foundation before any offsets, badges, or labels exist.
+ */
 export async function showHpLayoutPrototype(token: Item): Promise<void> {
   if (token.layer !== "CHARACTER" || token.type !== "IMAGE") {
-    OBR.notification.show("Stage 4 requires one Character image token.", "WARNING");
+    OBR.notification.show("Stage 4A requires one Character image token.", "WARNING");
     return;
   }
-  // Match the proven geometry strategy in hp-bar-renderer: use Owlbear's
-  // world-space bounds and absolute world positions. Do not manually apply
-  // token scale/rotation to offsets because attached items inherit transforms.
+
   const bounds = await OBR.scene.items.getItemBounds([token.id]);
   if (
     !Number.isFinite(bounds.width) || bounds.width <= 0 ||
     !Number.isFinite(bounds.height) || bounds.height <= 0 ||
-    !Number.isFinite(bounds.center.x) || !Number.isFinite(bounds.center.y)
+    !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y)
   ) {
-    OBR.notification.show("Stage 4 stopped: Owlbear returned invalid token bounds.", "WARNING");
+    OBR.notification.show("Stage 4A stopped: invalid Token geometry.", "WARNING");
     return;
   }
-  const tokenWidth = bounds.width;
-  const tokenHeight = bounds.height;
-  const tokenCenter = bounds.center;
+
   await removeDiagnosticsForToken(token.id);
 
-  const worldPosition = (x: number, y: number) => ({
-    x: tokenCenter.x + x,
-    y: tokenCenter.y + y
-  });
-  const makeId = (part: string) => PREFIX + "stage4-" + part + "-" + token.id;
-  const makeShapeItem = (
-    part: string, x: number, y: number, width: number, height: number,
-    color: string, opacity: number, z: number, circle = false
-  ): Shape => {
-    const position = worldPosition(x, y);
-    return buildShape()
-      .id(makeId(part))
-      .name("HP Layout Prototype - " + part)
-      .position(position)
-      .attachedTo(token.id)
-      .disableAttachmentBehavior(["ROTATION"])
-      .layer("ATTACHMENT")
-      .locked(true)
-      .visible(true)
-      .disableHit(true)
-      .disableAutoZIndex(true)
-      .zIndex(token.zIndex + 1000 + z)
-      .width(Math.max(0.001, width))
-      .height(Math.max(0.001, height))
-      .shapeType(circle ? "CIRCLE" : "RECTANGLE")
-      .fillColor(color)
-      .fillOpacity(opacity)
-      .strokeOpacity(0)
-      .strokeWidth(0)
-      .build();
-  };
-  const makeLabelItem = (
-    part: string, x: number, y: number, width: number, height: number,
-    fontSize: number, value: string, z: number
-  ): Label => {
-    const position = worldPosition(x, y);
-    return buildLabel()
-      .id(makeId(part))
-      .name("HP Layout Prototype - " + part)
-      .position(position)
-      .attachedTo(token.id)
-      .disableAttachmentBehavior(["ROTATION"])
-      .layer("ATTACHMENT")
-      .locked(true)
-      .visible(true)
-      .disableHit(true)
-      .disableAutoZIndex(true)
-      .zIndex(token.zIndex + 1000 + z)
-      .plainText(value)
-      .width(Math.max(1, width))
-      .height(Math.max(1, height))
-      .padding(0)
-      .fontFamily("Roboto")
-      .fontSize(Math.max(1, fontSize))
-      .fontWeight(850)
-      .textAlign("CENTER")
-      .textAlignVertical("MIDDLE")
-      .lineHeight(1)
-      .fillColor("#ffffff")
-      .fillOpacity(1)
-      .strokeOpacity(0)
-      .strokeWidth(0)
-      .backgroundColor("#000000")
-      .backgroundOpacity(0)
-      .cornerRadius(999)
-      .build();
-  };
-
-  const barWidth = tokenWidth * 0.78;
-  const barHeight = tokenHeight * 0.075;
-  const barBottomInset = tokenHeight * 0.035;
-  const barY = tokenHeight / 2 - barBottomInset - barHeight / 2;
-  const badgeSize = Math.min(tokenWidth, tokenHeight) * 0.2;
-  const badgeGap = badgeSize * 0.175;
-  const rightInset = tokenWidth * 0.045;
-  const groupWidth = badgeSize * 2 + badgeGap;
-  const firstBadgeX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
-  const badgeY = barY - barHeight / 2 - badgeSize / 2;
-
-  const items: Item[] = [
-    makeShapeItem("hp-track", 0, barY, barWidth, barHeight, "#762d36", 0.48, 40),
-    makeShapeItem("hp-fill", -barWidth * 0.25, barY, barWidth * 0.5, barHeight, "#d94b4b", 0.78, 41),
-    makeLabelItem("hp-value", 0, barY, barWidth, barHeight, barHeight * 0.62, "37 / 52", 42),
-    makeShapeItem("thp-badge", firstBadgeX, badgeY, badgeSize, badgeSize, "#259b68", 0.78, 43, true),
-    makeLabelItem("thp-value", firstBadgeX, badgeY, badgeSize, badgeSize, badgeSize * 0.48, "8", 44),
-    makeShapeItem("ac-badge", firstBadgeX + badgeSize + badgeGap, badgeY, badgeSize, badgeSize, "#318bd4", 0.78, 43, true),
-    makeLabelItem("ac-value", firstBadgeX + badgeSize + badgeGap, badgeY, badgeSize, badgeSize, badgeSize * 0.48, "18", 44)
-  ];
+  // Intentionally copied from the Stage 3 proven path: no bounds.center,
+  // no positional offsets, no manual transforms, and no extra layout items.
+  const id = PREFIX + "stage4-baseline-" + token.id;
+  const marker: Shape = buildShape()
+    .id(id)
+    .name("HP Layout Stage 4A Baseline Marker")
+    .position({ x: token.position.x, y: token.position.y })
+    .rotation(0)
+    .attachedTo(token.id)
+    .disableAttachmentBehavior(["ROTATION"])
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .zIndex(token.zIndex + 1000)
+    .width(Math.max(24, Math.min(80, bounds.width * 0.35)))
+    .height(Math.max(16, Math.min(40, bounds.height * 0.35)))
+    .shapeType("RECTANGLE")
+    .fillColor("#ff00cc")
+    .fillOpacity(0.9)
+    .strokeColor("#ffffff")
+    .strokeOpacity(1)
+    .strokeWidth(4)
+    .build();
 
   try {
-    await OBR.scene.local.addItems(items);
-    const added = await OBR.scene.local.getItems(items.map(item => item.id));
-    const confirmedIds = new Set(added.map(item => item.id));
-    const missing = items.filter(item => !confirmedIds.has(item.id)).map(item => item.id);
-    const invalid = added.filter(item =>
-      item.attachedTo !== token.id ||
-      !(item.disableAttachmentBehavior ?? []).includes("ROTATION")
-    );
-    console.info("HP layout stage 4 prototype", {
-      tokenId: token.id,
-      baseSize: { width: tokenWidth, height: tokenHeight },
-      tokenScale: token.scale,
-      tokenRotation: token.rotation,
-      expectedItems: items.length,
-      confirmedItems: added.length,
-      missing,
-      invalidAttachmentSettings: invalid.map(item => item.id)
-    });
-    if (missing.length || invalid.length) {
-      OBR.notification.show("Stage 4 warning: not all prototype elements were verified. Check the extension console.", "WARNING");
+    await OBR.scene.local.addItems([marker]);
+    const added = await OBR.scene.local.getItems([id]);
+    const confirmed = added.find(item => item.id === id);
+    if (!confirmed) {
+      OBR.notification.show("Stage 4A failed: Owlbear did not return the marker after creation.", "WARNING");
+      console.error("Stage 4A marker missing after addItems", { id, tokenId: token.id, tokenPosition: token.position, bounds });
       return;
     }
-    OBR.notification.show("Stage 4 HP layout prototype added and verified (7 sample elements).", "SUCCESS");
+
+    const checks = {
+      exists: confirmed.id === id,
+      attached: confirmed.attachedTo === token.id,
+      correctLayer: confirmed.layer === "ATTACHMENT",
+      visibleFlag: confirmed.visible === true,
+      rotationDisabled: (confirmed.disableAttachmentBehavior ?? []).includes("ROTATION"),
+      position: confirmed.position,
+      width: confirmed.type === "SHAPE" ? (confirmed as Shape).width : undefined,
+      height: confirmed.type === "SHAPE" ? (confirmed as Shape).height : undefined
+    };
+    console.info("HP Layout Stage 4A baseline diagnostic (data verification only)", {
+      tokenId: token.id, tokenPosition: token.position, bounds, checks
+    });
+    if (!checks.attached || !checks.correctLayer || !checks.visibleFlag || !checks.rotationDisabled) {
+      OBR.notification.show("Stage 4A warning: baseline marker settings do not match Stage 3.", "WARNING");
+      return;
+    }
+
+    // Do not claim visual success: Owlbear's item API cannot confirm rendered pixels.
+    OBR.notification.show("Stage 4A baseline marker created. Check whether the pink rectangle is visible on the Token.", "INFO");
   } catch (error) {
-    console.error("HP layout stage 4 failed", error);
-    OBR.notification.show("Stage 4 failed while adding the HP layout. Check the extension console.", "WARNING");
+    console.error("HP Layout Stage 4A baseline creation failed", error);
+    OBR.notification.show("Stage 4A failed while creating the baseline marker. Check the extension console.", "WARNING");
   }
 }
