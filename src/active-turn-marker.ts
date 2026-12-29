@@ -44,9 +44,9 @@ async function drawMarker(tokenId: string) {
   const existing = await getMarkers(tokenId);
   const primary = existing.find((item) => item.id === markerId(tokenId)) as Image | undefined;
 
-  // Attachments inherit the character token's scale. Size the SVG from the
-  // token's unscaled image dimensions; using world bounds here applies the
-  // token scale twice and makes the brackets too large/small.
+  // Calculate the token's final world-space dimensions. Attachments normally
+  // inherit SCALE from their parent; we disable that behavior below so the
+  // dimensions are applied exactly once, including for resized tokens.
   const tokenImage = token as Partial<Image>;
   const dpi = tokenImage.grid?.dpi;
   const imageWidth = tokenImage.image?.width;
@@ -56,13 +56,13 @@ async function drawMarker(tokenId: string) {
     typeof imageWidth === "number" && imageWidth > 0 &&
     typeof imageHeight === "number" && imageHeight > 0;
 
-  const baseWidth = hasImageDimensions
-    ? imageWidth! / dpi!
-    : bounds.width / Math.max(Math.abs(token.scale.x), 0.0001);
-  const baseHeight = hasImageDimensions
-    ? imageHeight! / dpi!
-    : bounds.height / Math.max(Math.abs(token.scale.y), 0.0001);
-  const maxDimension = Math.max(baseWidth, baseHeight);
+  const worldWidth = hasImageDimensions
+    ? (imageWidth! / dpi!) * Math.abs(token.scale.x)
+    : bounds.width;
+  const worldHeight = hasImageDimensions
+    ? (imageHeight! / dpi!) * Math.abs(token.scale.y)
+    : bounds.height;
+  const maxDimension = Math.max(worldWidth, worldHeight);
   if (!maxDimension) return;
 
   const marker: Image = {
@@ -80,9 +80,11 @@ async function drawMarker(tokenId: string) {
     position: token.position,
     rotation: 0,
     scale: {
-      x: baseWidth / maxDimension,
-      y: baseHeight / maxDimension,
+      x: worldWidth / maxDimension,
+      y: worldHeight / maxDimension,
     },
+    // The size above is already in world units; don't inherit parent scaling.
+    disableAttachmentBehavior: ["SCALE"],
     metadata: {[ACTIVE_TURN_MARKER_KEY]: true, tokenId},
     layer: "ATTACHMENT",
     attachedTo: tokenId,
