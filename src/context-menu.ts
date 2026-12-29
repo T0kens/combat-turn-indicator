@@ -95,4 +95,18 @@ export async function registerContextMenu(): Promise<void> {
       await showHpDisplayPrototype(context.items[0]);
     }
   });
+
+  await OBR.contextMenu.create({
+    id: `${CONTEXT_MENU_ID}/remove-hp-display-prototype`,
+    icons: [{
+      icon: assetUrl("icons/combat-stats.svg"),
+      label: "Remove HP Display Prototype",
+      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
+    }],
+    async onClick(context) {
+      if (context.items.length !== 1) return;
+      const { removeHpDisplayPrototype } = await import("./hp-display-prototype");
+      await removeHpDisplayPrototype(context.items[0]);
+    }
+  });
 }

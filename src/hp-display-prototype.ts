@@ -213,3 +213,15 @@ export async function showHpDisplayPrototype(token: Item): Promise<void> {
   await OBR.scene.local.addItems([track, fill, value]);
   OBR.notification.show("HP Display Prototype added (50% sample).", "SUCCESS");
 }
+
+export async function removeHpDisplayPrototype(token: Item): Promise<void> {
+  const localItems = await OBR.scene.local.getItems();
+  const ids = localItems
+    .filter(item => item.id.startsWith(PREFIX) && item.id.endsWith(token.id))
+    .map(item => item.id);
+  if (ids.length) await OBR.scene.local.deleteItems(ids);
+  OBR.notification.show(
+    ids.length ? "HP Display Prototype removed." : "No HP Display Prototype found on this token.",
+    "SUCCESS"
+  );
+}
