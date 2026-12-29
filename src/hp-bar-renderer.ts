@@ -271,7 +271,7 @@ async function renderHpBars(): Promise<void> {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;
       const firstCenterX = bounds.max.x - rightInset - groupWidth + badgeSize / 2;
       const badgeY = hasHp
-        ? barY - barHeight / 2 - minDimension * 0.035 - badgeSize / 2
+        ? barY - barHeight / 2 - badgeSize / 2
         : bounds.max.y - minDimension * 0.045 - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {
