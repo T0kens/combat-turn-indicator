@@ -3,12 +3,18 @@ import type { Item, Shape } from "@owlbear-rodeo/sdk";
 
 const PREFIX = "combat-turn-indicator-hp-prototype-";
 
+async function removeDiagnosticsForToken(tokenId: string): Promise<void> {
+  const localItems = await OBR.scene.local.getItems();
+  const ids = localItems
+    .filter(item => item.id.startsWith(PREFIX) && item.id.endsWith(tokenId))
+    .map(item => item.id);
+  if (ids.length) await OBR.scene.local.deleteItems(ids);
+}
+
 /**
  * Diagnostic stage 1:
  * Add one large, unmistakable local shape at the selected token's world center.
- * It is deliberately NOT attached to the token and does not use token-local
- * geometry, scale, or rotation. This isolates Local Scene rendering from
- * attachment transforms.
+ * It is deliberately unattached to isolate Local Scene rendering.
  */
 export async function showHpDisplayPrototype(token: Item): Promise<void> {
   if (token.layer !== "CHARACTER") {
@@ -29,12 +35,7 @@ export async function showHpDisplayPrototype(token: Item): Promise<void> {
     return;
   }
 
-  // Remove any previous HP prototype items for this token before adding the marker.
-  const localItems = await OBR.scene.local.getItems();
-  const oldIds = localItems
-    .filter(item => item.id.startsWith(PREFIX) && item.id.endsWith(token.id))
-    .map(item => item.id);
-  if (oldIds.length) await OBR.scene.local.deleteItems(oldIds);
+  await removeDiagnosticsForToken(token.id);
 
   const id = `${PREFIX}diagnostic-${token.id}`;
   const marker: Shape = buildShape()
@@ -59,8 +60,6 @@ export async function showHpDisplayPrototype(token: Item): Promise<void> {
     .build();
 
   await OBR.scene.local.addItems([marker]);
-
-  // Read the item back: do not report success based only on addItems resolving.
   const added = await OBR.scene.local.getItems([id]);
   const confirmed = added.find(item => item.id === id);
   if (!confirmed) {
@@ -68,29 +67,122 @@ export async function showHpDisplayPrototype(token: Item): Promise<void> {
       "Diagnostic item was not found after addItems. Check the extension console.",
       "WARNING"
     );
-    console.error("HP display diagnostic: addItems returned but item was not readable", {
-      id,
-      tokenId: token.id,
-      center: bounds.center,
-      width: bounds.width,
-      height: bounds.height
+    console.error("HP display stage 1: item not readable after addItems", {
+      id, tokenId: token.id, center: bounds.center,
+      width: bounds.width, height: bounds.height
     });
     return;
   }
 
-  console.info("HP display diagnostic marker confirmed", {
-    id: confirmed.id,
-    type: confirmed.type,
-    layer: confirmed.layer,
+  console.info("HP display stage 1 marker confirmed", {
+    id: confirmed.id, type: confirmed.type, layer: confirmed.layer,
     position: confirmed.position,
     width: confirmed.type === "SHAPE" ? (confirmed as Shape).width : undefined,
     height: confirmed.type === "SHAPE" ? (confirmed as Shape).height : undefined,
     attachedTo: confirmed.attachedTo
   });
   OBR.notification.show(
-    "Diagnostic marker added and verified in Local Scene (unattached, POINTER layer).",
+    "Stage 1 passed: unattached marker is visible in Local Scene.",
     "SUCCESS"
   );
+}
+
+/**
+ * Diagnostic stage 2:
+ * Attach one rectangular marker at the token origin. Its dimensions are based
+ * on the current visible bounds only to make it easy to see. No token-local
+ * offsets, manual scale, or manual rotation are applied. Default attachment
+ * behaviors are intentionally left enabled so movement, rotation and scale
+ * inheritance can be observed independently.
+ */
+export async function showHpAttachmentDiagnostic(token: Item): Promise<void> {
+  if (token.layer !== "CHARACTER") {
+    OBR.notification.show("Select exactly one character token.", "WARNING");
+    return;
+  }
+
+  const bounds = await OBR.scene.items.getItemBounds([token.id]);
+  if (
+    !Number.isFinite(bounds.width) ||
+    !Number.isFinite(bounds.height) ||
+    bounds.width <= 0 ||
+    bounds.height <= 0 ||
+    !Number.isFinite(token.position.x) ||
+    !Number.isFinite(token.position.y)
+  ) {
+    OBR.notification.show("Stage 2 failed: invalid token geometry.", "WARNING");
+    return;
+  }
+
+  await removeDiagnosticsForToken(token.id);
+
+  const id = `${PREFIX}attachment-${token.id}`;
+  const marker: Shape = buildShape()
+    .id(id)
+    .name("HP Attachment Diagnostic Marker")
+    // Use the token origin directly. Do not transform an offset into world space.
+    .position({ x: token.position.x, y: token.position.y })
+    .rotation(0)
+    .attachedTo(token.id)
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .zIndex(token.zIndex + 1000)
+    .width(Math.max(24, Math.min(80, bounds.width * 0.35)))
+    .height(Math.max(16, Math.min(40, bounds.height * 0.35)))
+    .shapeType("RECTANGLE")
+    .fillColor("#ff00cc")
+    .fillOpacity(0.9)
+    .strokeColor("#ffffff")
+    .strokeOpacity(1)
+    .strokeWidth(4)
+    .build();
+
+  try {
+    await OBR.scene.local.addItems([marker]);
+    const added = await OBR.scene.local.getItems([id]);
+    const confirmed = added.find(item => item.id === id);
+    if (!confirmed) {
+      OBR.notification.show(
+        "Stage 2: marker was not readable after addItems. Check the extension console.",
+        "WARNING"
+      );
+      console.error("HP attachment stage 2: item not readable after addItems", {
+        id, tokenId: token.id, tokenPosition: token.position,
+        bounds, requestedAttachedTo: token.id
+      });
+      return;
+    }
+
+    const attachmentVerified = confirmed.attachedTo === token.id;
+    console.info("HP attachment stage 2 marker confirmed", {
+      id: confirmed.id,
+      type: confirmed.type,
+      layer: confirmed.layer,
+      position: confirmed.position,
+      width: confirmed.type === "SHAPE" ? (confirmed as Shape).width : undefined,
+      height: confirmed.type === "SHAPE" ? (confirmed as Shape).height : undefined,
+      requestedAttachedTo: token.id,
+      actualAttachedTo: confirmed.attachedTo,
+      attachmentVerified,
+      disableAttachmentBehavior: confirmed.disableAttachmentBehavior ?? []
+    });
+
+    OBR.notification.show(
+      attachmentVerified
+        ? "Stage 2 marker added and verified as attached to the selected Token."
+        : "Stage 2 warning: marker exists, but attachedTo did not match the selected Token.",
+      attachmentVerified ? "SUCCESS" : "WARNING"
+    );
+  } catch (error) {
+    console.error("HP attachment stage 2 failed", error);
+    OBR.notification.show(
+      "Stage 2 failed while adding the attached marker. Check the extension console.",
+      "WARNING"
+    );
+  }
 }
 
 export async function removeHpDisplayPrototype(token: Item): Promise<void> {

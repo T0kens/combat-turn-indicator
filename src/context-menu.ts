@@ -96,6 +96,21 @@ export async function registerContextMenu(): Promise<void> {
     }
   });
 
+  // Stage 2: verify native Owlbear attachment behavior independently.
+  await OBR.contextMenu.create({
+    id: `${CONTEXT_MENU_ID}/hp-attachment-diagnostic`,
+    icons: [{
+      icon: assetUrl("icons/combat-stats.svg"),
+      label: "Test HP Attachment (Stage 2)",
+      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
+    }],
+    async onClick(context) {
+      if (context.items.length !== 1) return;
+      const { showHpAttachmentDiagnostic } = await import("./hp-display-prototype");
+      await showHpAttachmentDiagnostic(context.items[0]);
+    }
+  });
+
   await OBR.contextMenu.create({
     id: `${CONTEXT_MENU_ID}/remove-hp-display-prototype`,
     icons: [{
