@@ -4,22 +4,6 @@ import { activateTurn, endTurn } from "./turn-state";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
 
-async function requireGM(): Promise<boolean> {
-  if (await OBR.player.getRole() === "GM") return true;
-  await OBR.notification.show("Only the GM can manage Combat HP settings and exact stats.", "WARNING");
-  return false;
-}
-
-async function openCombatModal(id: string, page: string, itemId?: string) {
-  const query = itemId ? `?itemId=${encodeURIComponent(itemId)}` : "";
-  await OBR.modal.open({
-    id,
-    url: `${assetUrl(page)}${query}`,
-    width: 500,
-    height: page === "combat-stats.html" ? 500 : 300
-  });
-}
-
 export async function registerContextMenu(): Promise<void> {
   await OBR.contextMenu.create({
     id: CONTEXT_MENU_ID,
@@ -79,26 +63,13 @@ export async function registerContextMenu(): Promise<void> {
   await OBR.contextMenu.create({
     id: `${CONTEXT_MENU_ID}/manage-combat-stats`,
     icons: [{
-      icon: assetUrl("icons/conditions.svg"),
+      icon: assetUrl("icons/combat-stats.svg"),
       label: "Manage Combat Stats",
       filter: { min: 1, max: 1, roles: ["GM"] }
     }],
-    async onClick(context) {
-      if (context.items.length !== 1 || !(await requireGM())) return;
-      await openCombatModal("com.example.combat-turn-indicator/manage-hp", "combat-stats.html", context.items[0].id);
-    }
-  });
-
-  await OBR.contextMenu.create({
-    id: `${CONTEXT_MENU_ID}/hp-display-settings`,
-    icons: [{
-      icon: assetUrl("icons/conditions.svg"),
-      label: "HP Display Settings",
-      filter: { min: 1, max: 1, roles: ["GM"] }
-    }],
-    async onClick(context) {
-      if (context.items.length !== 1 || !(await requireGM())) return;
-      await openCombatModal("com.example.combat-turn-indicator/hp-settings", "hp-settings.html");
+    embed: {
+      url: assetUrl("combat-stats.html"),
+      height: 260
     }
   });
 }

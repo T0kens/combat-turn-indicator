@@ -1,16 +1,46 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Manage Combat Stats</title></head>
-<body><main class="app">
-<header><div><p class="eyebrow">COMBAT TURN INDICATOR</p><h1>Combat Stats</h1><p id="token-name" class="subtitle">Loading token…</p></div><button id="close" class="close" aria-label="Close">×</button></header>
-<section class="manager-section"><div class="section-heading"><h2>Hit Points</h2></div>
-<label class="toggle-row" for="hp-enabled"><span><strong>Track HP for this token</strong><small>Disable to remove this token's HP data.</small></span><input id="hp-enabled" type="checkbox" checked></label>
-<div class="field-grid">
-<label>Current HP<input id="hp-current" type="number" min="0" step="any" placeholder="e.g. 24"></label>
-<label>Maximum HP<input id="hp-maximum" type="number" min="0.01" step="any" placeholder="e.g. 30"></label>
-<label>Temporary HP<input id="hp-temporary" type="number" min="0" step="any" value="0"></label>
-<label>Armor Class (AC)<input id="ac" type="number" min="0.01" step="any" placeholder="e.g. 16"></label>
-</div>
-<button id="save" class="save" type="button">Save Combat Stats</button>
-</section>
-<footer id="status" aria-live="polite">Exact values are private to this GM browser.</footer>
-</main><script type="module" src="/src/combat-stats-manager.ts"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Manage Combat Stats</title>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="token-heading">
+        <span class="eyebrow">COMBAT STATS</span>
+        <strong id="token-name">Loading token…</strong>
+      </div>
+      <span id="status" class="status" aria-live="polite">Loading…</span>
+    </header>
+
+    <section class="stat-grid" aria-label="Combat statistics">
+      <div class="stat-card hp-card">
+        <div class="stat-heading"><span class="dot"></span><label for="hp-current">HP</label><input id="hp-enabled" type="checkbox" checked aria-label="Track HP"></div>
+        <div class="hp-inputs">
+          <label class="number-field"><span>Current</span><input id="hp-current" type="number" min="0" step="any" placeholder="—"></label>
+          <span class="slash">/</span>
+          <label class="number-field"><span>Max</span><input id="hp-maximum" type="number" min="0.01" step="any" placeholder="—"></label>
+        </div>
+      </div>
+
+      <div class="stat-card temp-card">
+        <div class="stat-heading"><span class="dot"></span><label for="hp-temporary">Temp HP</label></div>
+        <label class="number-field"><span>Temporary</span><input id="hp-temporary" type="number" min="0" step="any" value="0"></label>
+      </div>
+
+      <div class="stat-card ac-card">
+        <div class="stat-heading"><span class="dot"></span><label for="ac">AC</label></div>
+        <label class="number-field"><span>Armor Class</span><input id="ac" type="number" min="0.01" step="any" placeholder="—"></label>
+      </div>
+    </section>
+
+    <section class="visibility-row">
+      <div><strong>Show HP Bar to Players</strong><small>Players see the red HP bar only. Exact values stay GM-only.</small></div>
+      <input id="show-hp-bar" type="checkbox" checked aria-label="Show HP bar to players">
+    </section>
+  </main>
+  <script type="module" src="/src/combat-stats-manager.ts"></script>
+</body>
+</html>

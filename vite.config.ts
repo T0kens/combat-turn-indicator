@@ -15,7 +15,6 @@ export default defineConfig({
         background: resolve(process.cwd(), "index.html"),
         conditions: resolve(process.cwd(), "conditions.html"),
         overlay: resolve(process.cwd(), "overlay.html"),
-        hpSettings: resolve(process.cwd(), "hp-settings.html"),
         combatStats: resolve(process.cwd(), "combat-stats.html")
       }
     }

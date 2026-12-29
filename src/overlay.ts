@@ -82,14 +82,15 @@ async function renderCombatStats(tokenId: string) {
         tokenId
       });
       if (!stats) return;
-      if (stats.ac !== null) addBadge("AC " + stats.ac, "ac-badge");
-      if (stats.hp && stats.hp.temporary > 0) addBadge("Temp " + stats.hp.temporary, "temp-badge");
       if (stats.hp) {
-        hpValue.textContent = "HP " + stats.hp.current + " / " + stats.hp.maximum;
+        addBadge("HP " + stats.hp.current + "/" + stats.hp.maximum, "hp-badge");
+        if (stats.hp.temporary > 0) addBadge("THP " + stats.hp.temporary, "temp-badge");
+        hpValue.textContent = "HP";
         const percent = getPlayerHpBarPercent(stats);
         hpFill.style.width = (percent ?? 0) + "%";
         hpPanel.classList.remove("is-hidden");
       }
+      if (stats.ac !== null) addBadge("AC " + stats.ac, "ac-badge");
       return;
     }
 
