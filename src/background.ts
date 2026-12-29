@@ -4,7 +4,7 @@ import {registerContextMenu} from "./context-menu";
 import {clearTurnIfTokenWasDeleted} from "./turn-state";
 import {syncActiveTurnMarker} from "./active-turn-marker";
 import {openTurnOverlay,closeTurnOverlay,prepareTurnOverlay,disposeTurnOverlay} from "./turn-overlay";
-import {syncPlayerHpBars,startCombatStatViewportSync} from "./hp-bar-renderer";
+import {syncPlayerHpBars} from "./hp-bar-renderer";
 import {setPlayerHpBarSetting} from "./combat-runtime";
 
 let offMeta:(()=>void)|undefined;
@@ -65,7 +65,6 @@ async function sceneReady(ready:boolean){
 
 OBR.onReady(async()=>{
  window.addEventListener("storage",()=>void syncPlayerHpBars());
- startCombatStatViewportSync();
  await registerContextMenu();
  void prepareTurnOverlay();
  OBR.scene.onReadyChange(ready=>void sceneReady(ready));

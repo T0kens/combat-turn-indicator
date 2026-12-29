@@ -1,5 +1,5 @@
-import OBR, { buildLabel } from "@owlbear-rodeo/sdk";
-import type { Item, Label } from "@owlbear-rodeo/sdk";
+import OBR, { buildShape, buildText } from "@owlbear-rodeo/sdk";
+import type { Image, Item, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -27,43 +27,35 @@ function displayId(tokenId: string, key: string) {
   return `${PREFIX}${key}-${tokenId}`;
 }
 
-function baseLabel(id: string, token: Item, x: number, y: number, zOffset = 20, disableScale = false) {
-  return buildLabel()
-    .id(id)
-    .position({ x, y })
-    .attachedTo(token.id)
-    .layer("ATTACHMENT")
-    .locked(true)
-    .visible(true)
-    .disableHit(true)
-    .disableAutoZIndex(true)
-    // Keep Labels upright; only fixed-size stat badges disable inherited token scaling.
-    .disableAttachmentBehavior(disableScale ? ["ROTATION", "SCALE"] : ["ROTATION"])
-    .zIndex(token.zIndex + zOffset);
+function getTokenBaseSize(token: Item, bounds?: Awaited<ReturnType<typeof OBR.scene.items.getItemBounds>>) {
+  const image = token as Partial<Image>;
+  const dpi = image.grid?.dpi;
+  if (
+    typeof dpi === "number" && dpi > 0 &&
+    typeof image.image?.width === "number" && image.image.width > 0 &&
+    typeof image.image?.height === "number" && image.image.height > 0
+  ) {
+    return { width: image.image.width / dpi, height: image.image.height / dpi };
+  }
+
+  if (!bounds) return null;
+  return {
+    width: bounds.width / Math.max(Math.abs(token.scale.x), 0.0001),
+    height: bounds.height / Math.max(Math.abs(token.scale.y), 0.0001)
+  };
 }
 
-function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string, value: string): Label {
-  return baseLabel(id, token, x, y, 21, true)
-    .name("Combat Stat Indicator")
-    .plainText(value)
-    .width(size)
-    .height(size)
-    .padding(0)
-    .fontFamily("Roboto")
-    .fontSize(Math.max(10, size * 0.48))
-    .fontWeight(850)
-    .textAlign("CENTER")
-    .textAlignVertical("MIDDLE")
-    .lineHeight(1)
-    .fillColor(COLORS.text)
-    .fillOpacity(1)
-    .backgroundColor(color)
-    .backgroundOpacity(OPACITY.indicator)
-    .cornerRadius(size / 2)
-    .build();
+function toWorldPosition(token: Item, localX: number, localY: number) {
+  const radians = token.rotation * Math.PI / 180;
+  const scaledX = localX * token.scale.x;
+  const scaledY = localY * token.scale.y;
+  return {
+    x: token.position.x + scaledX * Math.cos(radians) - scaledY * Math.sin(radians),
+    y: token.position.y + scaledX * Math.sin(radians) + scaledY * Math.cos(radians)
+  };
 }
 
-function makeBar(
+function makeShape(
   id: string,
   token: Item,
   x: number,
@@ -72,82 +64,113 @@ function makeBar(
   height: number,
   color: string,
   opacity: number,
-  zOffset = 18
-): Label {
-  return baseLabel(id, token, x, y, zOffset)
-    .name("Combat HP Bar")
-    .plainText(" ")
-    .width(Math.max(1, width))
-    .height(height)
-    .padding(0)
-    .fontSize(1)
+  zOffset: number,
+  shapeType: "RECTANGLE" | "CIRCLE" = "RECTANGLE"
+): Shape {
+  return buildShape()
+    .id(id)
+    .name("Combat Stat Shape")
+    .position({ x, y })
+    .attachedTo(token.id)
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .zIndex(token.zIndex + zOffset)
+    .width(Math.max(0.001, width))
+    .height(Math.max(0.001, height))
+    .shapeType(shapeType)
     .fillColor(color)
-    .fillOpacity(1)
-    .backgroundColor(color)
-    .backgroundOpacity(opacity)
-    .cornerRadius(999)
+    .fillOpacity(opacity)
+    .strokeOpacity(0)
+    .strokeWidth(0)
     .build();
 }
 
-function makeHpText(id: string, token: Item, x: number, y: number, width: number, height: number, text: string): Label {
-  return baseLabel(id, token, x, y, 22)
-    .name("Combat HP Value")
-    .plainText(text)
-    .width(Math.max(1, width))
-    .height(height)
+function makeText(
+  id: string,
+  token: Item,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  fontSize: number,
+  value: string,
+  zOffset: number
+): Text {
+  return buildText()
+    .id(id)
+    .name("Combat Stat Value")
+    .position({ x, y })
+    .attachedTo(token.id)
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .zIndex(token.zIndex + zOffset)
+    .plainText(value)
+    .width(Math.max(0.001, width))
+    .height(Math.max(0.001, height))
     .padding(0)
     .fontFamily("Roboto")
-    .fontSize(Math.max(7, Math.min(10, width * 0.075)))
+    .fontSize(Math.max(1, fontSize))
     .fontWeight(850)
     .textAlign("CENTER")
     .textAlignVertical("MIDDLE")
+    .lineHeight(1)
     .fillColor(COLORS.text)
     .fillOpacity(1)
-    .backgroundColor("#000000")
-    .backgroundOpacity(0)
-    .cornerRadius(999)
+    .strokeOpacity(0)
+    .strokeWidth(0)
     .build();
 }
 
 async function removeAllOwnedDisplays(): Promise<void> {
   const local = await OBR.scene.local.getItems();
   const owned = local.filter(item =>
-    item.id.startsWith(PREFIX) || LEGACY_PREFIXES.some(prefix => item.id.startsWith(prefix))
+    item.id.startsWith(PREFIX) ||
+    item.id.startsWith("combat-turn-indicator-worldspace-prototype-") ||
+    LEGACY_PREFIXES.some(prefix => item.id.startsWith(prefix))
   );
   if (owned.length) await OBR.scene.local.deleteItems(owned.map(item => item.id));
 }
 
-function needsUpdate(old: Label, next: Label): boolean {
-  return old.zIndex !== next.zIndex
-    || old.text.plainText !== next.text.plainText
-    || Math.abs(old.position.x - next.position.x) > 0.5
-    || Math.abs(old.position.y - next.position.y) > 0.5
-    || old.attachedTo !== next.attachedTo
-    || JSON.stringify(old.disableAttachmentBehavior) !== JSON.stringify(next.disableAttachmentBehavior)
-    || old.text.width !== next.text.width
-    || old.text.height !== next.text.height
-    || old.text.style.fontFamily !== next.text.style.fontFamily
-    || old.text.style.fontSize !== next.text.style.fontSize
-    || old.text.style.fillColor !== next.text.style.fillColor
-    || old.text.style.fillOpacity !== next.text.style.fillOpacity
-    || old.text.style.fontWeight !== next.text.style.fontWeight
-    || old.text.style.textAlign !== next.text.style.textAlign
-    || old.text.style.textAlignVertical !== next.text.style.textAlignVertical
-    || old.text.style.strokeColor !== next.text.style.strokeColor
-    || old.text.style.strokeOpacity !== next.text.style.strokeOpacity
-    || old.text.style.strokeWidth !== next.text.style.strokeWidth
-    || old.text.style.lineHeight !== next.text.style.lineHeight
-    || old.text.style.padding !== next.text.style.padding
-    || old.style.backgroundColor !== next.style.backgroundColor
-    || old.style.backgroundOpacity !== next.style.backgroundOpacity
-    || old.style.cornerRadius !== next.style.cornerRadius
-    || old.style.maxViewScale !== next.style.maxViewScale
-    || old.style.minViewScale !== next.style.minViewScale;
+function needsUpdate(oldItem: Item, nextItem: Item): boolean {
+  if (oldItem.type !== nextItem.type) return true;
+  if (
+    oldItem.zIndex !== nextItem.zIndex ||
+    oldItem.position.x !== nextItem.position.x ||
+    oldItem.position.y !== nextItem.position.y ||
+    oldItem.attachedTo !== nextItem.attachedTo ||
+    oldItem.layer !== nextItem.layer ||
+    JSON.stringify(oldItem.disableAttachmentBehavior ?? []) !== JSON.stringify(nextItem.disableAttachmentBehavior ?? [])
+  ) return true;
+
+  if (oldItem.type === "SHAPE" && nextItem.type === "SHAPE") {
+    const oldShape = oldItem as Shape;
+    const nextShape = nextItem as Shape;
+    return oldShape.width !== nextShape.width ||
+      oldShape.height !== nextShape.height ||
+      oldShape.shapeType !== nextShape.shapeType ||
+      JSON.stringify(oldShape.style) !== JSON.stringify(nextShape.style);
+  }
+
+  if (oldItem.type === "TEXT" && nextItem.type === "TEXT") {
+    const oldText = oldItem as Text;
+    const nextText = nextItem as Text;
+    return oldText.text.plainText !== nextText.text.plainText ||
+      oldText.text.width !== nextText.text.width ||
+      oldText.text.height !== nextText.text.height ||
+      JSON.stringify(oldText.text.style) !== JSON.stringify(nextText.text.style);
+  }
+
+  return true;
 }
 
 async function renderHpBars(): Promise<void> {
-  const [metadata, role, viewportScale] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole(), OBR.viewport.getScale()]);
-  const scale = Math.max(viewportScale, 0.01);
+  const [metadata, role] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole()]);
   let percentages: Record<string, unknown> = {};
   let gmStats: Record<string, CombatStats> = {};
 
@@ -176,7 +199,11 @@ async function renderHpBars(): Promise<void> {
   const tokenIds = [...new Set([...validPercentages.keys(), ...Object.keys(gmStats)])];
   const local = await OBR.scene.local.getItems();
   const existing = new Map(local
-    .filter(item => item.id.startsWith(PREFIX) || LEGACY_PREFIXES.some(prefix => item.id.startsWith(prefix)))
+    .filter(item =>
+      item.id.startsWith(PREFIX) ||
+      item.id.startsWith("combat-turn-indicator-worldspace-prototype-") ||
+      LEGACY_PREFIXES.some(prefix => item.id.startsWith(prefix))
+    )
     .map(item => [item.id, item]));
 
   if (!tokenIds.length) {
@@ -189,17 +216,18 @@ async function renderHpBars(): Promise<void> {
   const wanted = new Set<string>();
   const additions: Item[] = [];
   const updates: Array<{ old: Item; next: Item }> = [];
+  const replacements = new Set<string>();
 
-  const schedule = (next: Label) => {
+  const schedule = (next: Item) => {
+    wanted.add(next.id);
     const oldItem = existing.get(next.id);
     if (!oldItem) {
       additions.push(next);
-    } else if (oldItem.type === "LABEL") {
-      const old = oldItem as Label;
-      if (needsUpdate(old, next)) updates.push({ old, next });
-    } else {
-      void OBR.scene.local.deleteItems([next.id]);
+    } else if (oldItem.type !== next.type) {
+      replacements.add(next.id);
       additions.push(next);
+    } else if (needsUpdate(oldItem, next)) {
+      updates.push({ old: oldItem, next });
     }
   };
 
@@ -208,102 +236,90 @@ async function renderHpBars(): Promise<void> {
     if (!token || token.layer === "ATTACHMENT") continue;
 
     const bounds = await OBR.scene.items.getItemBounds([tokenId]);
-    // Label width/height are screen-space pixels; bounds and positions are world units.
-    // Convert token bounds to pixels for fitting, then convert pixel offsets back to world units.
-    const tokenScreenWidth = bounds.width * scale;
-    const tokenScreenHeight = bounds.height * scale;
+    const baseSize = getTokenBaseSize(token, bounds);
+    if (!baseSize) continue;
+    const tokenWidth = baseSize.width;
+    const tokenHeight = baseSize.height;
+    const minDimension = Math.min(tokenWidth, tokenHeight);
+    if (tokenWidth <= 0 || tokenHeight <= 0 || minDimension <= 0) continue;
+
     const hpPercent = validPercentages.get(tokenId);
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
     const hasHp = role === "GM" ? !!exactStats?.hp : hpPercent !== undefined;
     const hasAc = role === "GM" && exactStats?.ac !== null && exactStats?.ac !== undefined;
     const hasTemp = role === "GM" && !!exactStats?.hp && exactStats.hp.temporary > 0;
 
-    // HP stays inside the lower edge of the token, with its value centered independently of the fill.
-    let barWidth = 0;
-    let barHeight = 0;
-    let barY = 0;
-    if (hasHp && hpPercent !== undefined || (role === "GM" && exactStats?.hp)) {
-      barWidth = Math.max(1, Math.min(tokenScreenWidth * 0.78, 120));
-      barHeight = Math.max(6, Math.min(12, tokenScreenHeight * 0.12));
-      const bottomInset = Math.max(2, tokenScreenHeight * 0.035);
-      barY = bounds.max.y - (bottomInset + barHeight / 2) / scale;
+    // Dimensions are in the token's unscaled local space. Attachments inherit token scale and rotation.
+    const barWidth = tokenWidth * 0.78;
+    const barHeight = tokenHeight * 0.075;
+    const barBottomInset = tokenHeight * 0.035;
+    const barY = tokenHeight / 2 - barBottomInset - barHeight / 2;
+    const badgeSize = minDimension * 0.2;
+    const badgeGap = minDimension * 0.035;
+    const rightInset = tokenWidth * 0.045;
 
+    if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
-      wanted.add(trackId);
-      schedule(makeBar(trackId, token, bounds.center.x, barY, barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 18));
+      const trackPosition = toWorldPosition(token, 0, barY);
+      schedule(makeShape(
+        trackId, token, trackPosition.x, trackPosition.y,
+        barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 18
+      ));
 
       const percent = hpPercent ?? 0;
       const fillWidth = barWidth * percent / 100;
       const fillId = displayId(tokenId, "hp-fill");
-      if (fillWidth > 0.5) {
-        wanted.add(fillId);
-        const fill = makeBar(
-          fillId, token,
-          bounds.center.x + (-barWidth / 2 + fillWidth / 2) / scale,
-          barY, fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 19
-        );
-        schedule(fill);
+      if (fillWidth > 0.001) {
+        const fillPosition = toWorldPosition(token, -barWidth / 2 + fillWidth / 2, barY);
+        schedule(makeShape(
+          fillId, token, fillPosition.x, fillPosition.y,
+          fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 19
+        ));
       }
 
-      // Exact HP values remain GM-only. Player clients receive only the shared percentage.
+      // Exact HP is GM-only; player clients only receive the percentage used by the fill.
       if (role === "GM" && exactStats?.hp) {
         const textId = displayId(tokenId, "hp-value");
-        wanted.add(textId);
-        schedule(makeHpText(
-          textId, token, bounds.center.x, barY, barWidth, barHeight,
-          `${exactStats.hp.current} / ${exactStats.hp.maximum}`,
+        schedule(makeText(
+          textId, token, trackPosition.x, trackPosition.y,
+          barWidth, barHeight, barHeight * 0.72,
+          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 22
         ));
       }
     }
 
-    // AC and THP use screen-space Labels: their 26px diameter stays constant at every zoom.
-    // Only their world position is recalculated so they remain anchored to the token.
-    const indicators: Array<{ key: string; color: string }> = [];
-    if (hasAc) indicators.push({ key: "ac", color: COLORS.ac });
-    if (hasTemp) indicators.push({ key: "temp", color: COLORS.temp });
+    const indicators: Array<{ key: "ac" | "temp"; color: string; value: string }> = [];
+    if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(exactStats?.ac ?? "") });
+    if (hasTemp) indicators.push({ key: "temp", color: COLORS.temp, value: String(exactStats?.hp?.temporary ?? "") });
 
     if (indicators.length) {
-      const size = 26;
-      const gap = 4;
-      const rightInset = 4;
-      const topInset = 4;
-      const groupWidth = indicators.length * size + (indicators.length - 1) * gap;
-      const fitsWidth = tokenScreenWidth >= groupWidth + rightInset * 2;
-      const circleGapAboveBar = 4;
-      const bottomStackHeight = hasHp
-        ? (bounds.max.y - barY) * scale + barHeight / 2 + circleGapAboveBar + size
-        : size + topInset;
-      const fitsHeight = tokenScreenHeight >= bottomStackHeight + topInset;
+      const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;
+      const firstCenterX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
+      const badgeY = hasHp
+        ? barY - barHeight / 2 - minDimension * 0.035 - badgeSize / 2
+        : tokenHeight / 2 - minDimension * 0.045 - badgeSize / 2;
 
-      // Hide the complete badge group rather than letting fixed-size circles overlap or spill outside tiny tokens.
-      if (fitsWidth && fitsHeight) {
-        const firstCenterX = bounds.max.x - (rightInset + groupWidth - size / 2) / scale;
-        const circleY = hasHp
-          ? barY - (barHeight / 2 + circleGapAboveBar + size / 2) / scale
-          : bounds.max.y - (topInset + size / 2) / scale;
-
-        indicators.forEach((indicator, index) => {
-          const id = displayId(tokenId, indicator.key);
-          const value = indicator.key === "ac"
-            ? String(exactStats?.ac ?? "")
-            : String(exactStats?.hp?.temporary ?? "");
-          wanted.add(id);
-          schedule(makeCircle(
-            id, token,
-            firstCenterX + index * (size + gap) / scale,
-            circleY,
-            size,
-            indicator.color,
-            value
-          ));
-        });
-      }
+      indicators.forEach((indicator, index) => {
+        const localX = firstCenterX + index * (badgeSize + badgeGap);
+        const position = toWorldPosition(token, localX, badgeY);
+        const circleId = displayId(tokenId, indicator.key);
+        const textId = displayId(tokenId, `${indicator.key}-value`);
+        schedule(makeShape(
+          circleId, token, position.x, position.y,
+          badgeSize, badgeSize, indicator.color, OPACITY.indicator,
+          23, "CIRCLE"
+        ));
+        schedule(makeText(
+          textId, token, position.x, position.y,
+          badgeSize, badgeSize, badgeSize * 0.48,
+          indicator.value, 24
+        ));
+      });
     }
   }
 
-  for (const [id] of existing) {
-    if (!wanted.has(id)) await OBR.scene.local.deleteItems([id]);
-  }
+  const removals = [...existing.keys()].filter(id => !wanted.has(id) || replacements.has(id));
+  if (removals.length) await OBR.scene.local.deleteItems(removals);
 
   for (const { old, next } of updates) {
     await OBR.scene.local.updateItems([old], drafts => {
@@ -316,24 +332,7 @@ async function renderHpBars(): Promise<void> {
 let queue: Promise<void> = Promise.resolve();
 export function syncPlayerHpBars(): Promise<void> {
   queue = queue.catch(() => undefined).then(renderHpBars).catch(error => {
-    console.warn("Could not synchronize combat stat bubbles", error);
+    console.warn("Could not synchronize combat stat displays", error);
   });
   return queue;
-}
-
-let lastViewportScale: number | null = null;
-let viewportScaleTimer: ReturnType<typeof setInterval> | undefined;
-
-/** Refit screen-space labels only when zoom changes enough to affect token-bound fitting. */
-export function startCombatStatViewportSync(): void {
-  if (viewportScaleTimer) return;
-  void OBR.viewport.getScale().then(scale => { lastViewportScale = scale; });
-  viewportScaleTimer = setInterval(() => {
-    void OBR.viewport.getScale().then(scale => {
-      if (lastViewportScale === null || Math.abs(scale - lastViewportScale) > 0.001) {
-        lastViewportScale = scale;
-        void syncPlayerHpBars();
-      }
-    }).catch(error => console.warn("Could not check viewport scale", error));
-  }, 300);
 }
