@@ -39,21 +39,25 @@ export async function prepareTurnOverlay(){
  // A previous Owlbear iframe can survive an extension background reload.
  // Close the old instance so the new iframe always starts and sends READY.
  try{await OBR.popover.close(POPOVER_ID);}catch{/* No previous popover exists. */}
- // Popover anchorPosition is relative to the Owlbear interface, not the
- // scene's world-coordinate system. Use the extension frame's screen size
- // directly; viewport.getWidth()/getHeight() are scene viewport dimensions.
- // Owlbear clamps a narrow Popover whose anchor is outside its own bounds
- // to the top-left corner. Use a viewport-wide, click-through Popover frame
- // and center the actual card inside that frame with overlay.css.
- const interfaceWidth=window.screen?.width||window.innerWidth||1280;
- const left=Math.round(interfaceWidth/2);
- // Place the 150px popover center so its top edge begins at 48px,
- // leaving a 12px gap below the standard 36px top toolbar.
+ // Popover anchors use screen coordinates. Convert the center of the actual
+ // Owlbear viewport instead of using window.screen (physical monitor) or
+ // window.innerWidth (the extension iframe's narrower width).
+ const [viewportWidth,viewportHeight]=await Promise.all([
+  OBR.viewport.getWidth(),
+  OBR.viewport.getHeight()
+ ]);
+ const screenCenter=await OBR.viewport.transformPoint({
+  x:viewportWidth/2,
+  y:0
+ });
+ const left=Math.round(screenCenter.x);
+ // Keep the card below the top toolbar. The popover is only 540px wide so
+ // Owlbear's edge-clamping cannot force a full-screen popover to the left.
  const top=48+75;
  opening=OBR.popover.open({
   id:POPOVER_ID,
   url:overlayUrl(),
-  width:interfaceWidth,
+  width:540,
   height:150,
   anchorReference:"POSITION",
   anchorPosition:{left,top},
