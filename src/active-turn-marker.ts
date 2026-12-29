@@ -7,11 +7,14 @@ const markerPrefix = "active-turn-corner-";
 const markerId = (tokenId: string) => `${markerPrefix}${tokenId}`;
 
 async function getMarkers(tokenId: string): Promise<Item[]> {
-  const attachments = await OBR.scene.items.getItemAttachments([tokenId]);
-  return attachments.filter(
+  // Search the complete scene, not only the attachment API. This also finds
+  // legacy marker pieces that older builds may leave behind.
+  const sceneItems = await OBR.scene.items.getItems();
+  return sceneItems.filter(
     (item) =>
-      item.metadata?.[ACTIVE_TURN_MARKER_KEY] === true ||
-      item.id.startsWith(markerPrefix),
+      (item as Item & { attachedTo?: string }).attachedTo === tokenId &&
+      (item.metadata?.[ACTIVE_TURN_MARKER_KEY] === true ||
+        item.id.startsWith(markerPrefix)),
   );
 }
 
