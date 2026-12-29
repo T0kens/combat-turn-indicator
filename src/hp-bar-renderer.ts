@@ -1,5 +1,5 @@
 import OBR, { buildShape, buildText } from "@owlbear-rodeo/sdk";
-import type { Image, Item, Shape, Text } from "@owlbear-rodeo/sdk";
+import type { Item, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -25,34 +25,6 @@ const OPACITY = {
 
 function displayId(tokenId: string, key: string) {
   return `${PREFIX}${key}-${tokenId}`;
-}
-
-function getTokenBaseSize(token: Item, bounds?: Awaited<ReturnType<typeof OBR.scene.items.getItemBounds>>) {
-  const image = token as Partial<Image>;
-  const dpi = image.grid?.dpi;
-  if (
-    typeof dpi === "number" && dpi > 0 &&
-    typeof image.image?.width === "number" && image.image.width > 0 &&
-    typeof image.image?.height === "number" && image.image.height > 0
-  ) {
-    return { width: image.image.width / dpi, height: image.image.height / dpi };
-  }
-
-  if (!bounds) return null;
-  return {
-    width: bounds.width / Math.max(Math.abs(token.scale.x), 0.0001),
-    height: bounds.height / Math.max(Math.abs(token.scale.y), 0.0001)
-  };
-}
-
-function toWorldPosition(token: Item, localX: number, localY: number) {
-  const radians = token.rotation * Math.PI / 180;
-  const scaledX = localX * token.scale.x;
-  const scaledY = localY * token.scale.y;
-  return {
-    x: token.position.x + scaledX * Math.cos(radians) - scaledY * Math.sin(radians),
-    y: token.position.y + scaledX * Math.sin(radians) + scaledY * Math.cos(radians)
-  };
 }
 
 function makeShape(
@@ -236,10 +208,10 @@ async function renderHpBars(): Promise<void> {
     if (!token || token.layer === "ATTACHMENT") continue;
 
     const bounds = await OBR.scene.items.getItemBounds([tokenId]);
-    const baseSize = getTokenBaseSize(token, bounds);
-    if (!baseSize) continue;
-    const tokenWidth = baseSize.width;
-    const tokenHeight = baseSize.height;
+    // Use the exact world-bounds geometry from the tested Token-Scaled Stats prototype.
+    // Attached shapes/text inherit token transforms, so do not apply a second scale/rotation here.
+    const tokenWidth = bounds.width;
+    const tokenHeight = bounds.height;
     const minDimension = Math.min(tokenWidth, tokenHeight);
     if (tokenWidth <= 0 || tokenHeight <= 0 || minDimension <= 0) continue;
 
@@ -249,18 +221,18 @@ async function renderHpBars(): Promise<void> {
     const hasAc = role === "GM" && exactStats?.ac !== null && exactStats?.ac !== undefined;
     const hasTemp = role === "GM" && !!exactStats?.hp && exactStats.hp.temporary > 0;
 
-    // Dimensions are in the token's unscaled local space. Attachments inherit token scale and rotation.
+    // Match the tested prototype: derive both size and placement directly from world bounds.
     const barWidth = tokenWidth * 0.78;
     const barHeight = tokenHeight * 0.075;
     const barBottomInset = tokenHeight * 0.035;
-    const barY = tokenHeight / 2 - barBottomInset - barHeight / 2;
+    const barY = bounds.max.y - barBottomInset - barHeight / 2;
     const badgeSize = minDimension * 0.2;
     const badgeGap = minDimension * 0.035;
     const rightInset = tokenWidth * 0.045;
 
     if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
-      const trackPosition = toWorldPosition(token, 0, barY);
+      const trackPosition = { x: bounds.center.x, y: barY };
       schedule(makeShape(
         trackId, token, trackPosition.x, trackPosition.y,
         barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 18
@@ -270,7 +242,10 @@ async function renderHpBars(): Promise<void> {
       const fillWidth = barWidth * percent / 100;
       const fillId = displayId(tokenId, "hp-fill");
       if (fillWidth > 0.001) {
-        const fillPosition = toWorldPosition(token, -barWidth / 2 + fillWidth / 2, barY);
+        const fillPosition = {
+          x: bounds.center.x - barWidth / 2 + fillWidth / 2,
+          y: barY
+        };
         schedule(makeShape(
           fillId, token, fillPosition.x, fillPosition.y,
           fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 19
@@ -294,14 +269,14 @@ async function renderHpBars(): Promise<void> {
 
     if (indicators.length) {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;
-      const firstCenterX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
+      const firstCenterX = bounds.max.x - rightInset - groupWidth + badgeSize / 2;
       const badgeY = hasHp
         ? barY - barHeight / 2 - minDimension * 0.035 - badgeSize / 2
-        : tokenHeight / 2 - minDimension * 0.045 - badgeSize / 2;
+        : bounds.max.y - minDimension * 0.045 - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {
-        const localX = firstCenterX + index * (badgeSize + badgeGap);
-        const position = toWorldPosition(token, localX, badgeY);
+        const centerX = firstCenterX + index * (badgeSize + badgeGap);
+        const position = { x: centerX, y: badgeY };
         const circleId = displayId(tokenId, indicator.key);
         const textId = displayId(tokenId, `${indicator.key}-value`);
         schedule(makeShape(
