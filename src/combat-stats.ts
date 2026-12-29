@@ -1,0 +1,107 @@
+export interface HPData {
+  current: number;
+  maximum: number;
+  temporary: number;
+}
+
+export interface CombatStats {
+  hp: HPData | null;
+  ac: number | null;
+}
+
+export interface CombatStatsScope {
+  roomId: string;
+  sceneId: string;
+  tokenId: string;
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+const STORAGE_NAMESPACE = "com.example.combat-turn-indicator/combat-stats/v1";
+
+function requireScope(scope: CombatStatsScope): void {
+  for (const [field, value] of Object.entries(scope)) {
+    if (typeof value !== "string" || value.trim().length === 0) {
+      throw new TypeError(`Combat stats scope requires a non-empty ${field}`);
+    }
+  }
+}
+
+/** Exact stats are stored only in this browser's local storage, never Owlbear shared metadata. */
+export function getCombatStatsStorageKey(scope: CombatStatsScope): string {
+  requireScope(scope);
+  return [
+    STORAGE_NAMESPACE,
+    encodeURIComponent(scope.roomId),
+    encodeURIComponent(scope.sceneId),
+    encodeURIComponent(scope.tokenId)
+  ].join(":");
+}
+
+export function isHPData(value: unknown): value is HPData {
+  if (!value || typeof value !== "object") return false;
+  const hp = value as Partial<HPData>;
+  return Number.isFinite(hp.current)
+    && (hp.current as number) >= 0
+    && Number.isFinite(hp.maximum)
+    && (hp.maximum as number) > 0
+    && Number.isFinite(hp.temporary)
+    && (hp.temporary as number) >= 0;
+}
+
+export function isCombatStats(value: unknown): value is CombatStats {
+  if (!value || typeof value !== "object") return false;
+  const stats = value as Partial<CombatStats>;
+  const validHp = stats.hp === null || isHPData(stats.hp);
+  const validAc = stats.ac === null
+    || (typeof stats.ac === "number" && Number.isFinite(stats.ac) && stats.ac > 0);
+  return validHp && validAc;
+}
+
+export function readCombatStats(
+  storage: StorageLike,
+  scope: CombatStatsScope
+): CombatStats | null {
+  const raw = storage.getItem(getCombatStatsStorageKey(scope));
+  if (raw === null) return null;
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isCombatStats(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCombatStats(
+  storage: StorageLike,
+  scope: CombatStatsScope,
+  stats: CombatStats
+): void {
+  if (!isCombatStats(stats)) {
+    throw new TypeError("Invalid Combat Stats: HP and AC values must be valid finite numbers");
+  }
+  storage.setItem(getCombatStatsStorageKey(scope), JSON.stringify(stats));
+}
+
+export function deleteCombatStats(storage: StorageLike, scope: CombatStatsScope): void {
+  storage.removeItem(getCombatStatsStorageKey(scope));
+}
+
+/** Returns only a bounded percentage suitable for player-facing HP-bar rendering. */
+export function getPlayerHpBarPercent(stats: CombatStats | null): number | null {
+  if (!stats || !stats.hp || !isHPData(stats.hp)) return null;
+  return Math.max(0, Math.min(100, (stats.hp.current / stats.hp.maximum) * 100));
+}
+
+/** Browser storage is intentionally accessed lazily so importing this module is safe in tests. */
+export function getBrowserLocalStorage(): StorageLike {
+  if (typeof window === "undefined" || !window.localStorage) {
+    throw new Error("Browser local storage is unavailable in this extension context");
+  }
+  return window.localStorage;
+}
