@@ -44,9 +44,8 @@ async function drawMarker(tokenId: string) {
   const existing = await getMarkers(tokenId);
   const primary = existing.find((item) => item.id === markerId(tokenId)) as Image | undefined;
 
-  // Calculate the token's final world-space dimensions. Attachments normally
-  // inherit SCALE from their parent; we disable that behavior below so the
-  // dimensions are applied exactly once, including for resized tokens.
+  // Calculate the token's unscaled image dimensions. The attachment should
+  // inherit the parent's SCALE so it continues matching if the token is resized.
   const tokenImage = token as Partial<Image>;
   const dpi = tokenImage.grid?.dpi;
   const imageWidth = tokenImage.image?.width;
@@ -56,13 +55,13 @@ async function drawMarker(tokenId: string) {
     typeof imageWidth === "number" && imageWidth > 0 &&
     typeof imageHeight === "number" && imageHeight > 0;
 
-  const worldWidth = hasImageDimensions
-    ? (imageWidth! / dpi!) * Math.abs(token.scale.x)
-    : bounds.width;
-  const worldHeight = hasImageDimensions
-    ? (imageHeight! / dpi!) * Math.abs(token.scale.y)
-    : bounds.height;
-  const maxDimension = Math.max(worldWidth, worldHeight);
+  const baseWidth = hasImageDimensions
+    ? imageWidth! / dpi!
+    : bounds.width / Math.max(Math.abs(token.scale.x), 0.0001);
+  const baseHeight = hasImageDimensions
+    ? imageHeight! / dpi!
+    : bounds.height / Math.max(Math.abs(token.scale.y), 0.0001);
+  const maxDimension = Math.max(baseWidth, baseHeight);
   if (!maxDimension) return;
 
   const marker: Image = {
@@ -80,11 +79,9 @@ async function drawMarker(tokenId: string) {
     position: token.position,
     rotation: 0,
     scale: {
-      x: worldWidth / maxDimension,
-      y: worldHeight / maxDimension,
+      x: baseWidth / maxDimension,
+      y: baseHeight / maxDimension,
     },
-    // The size above is already in world units; don't inherit parent scaling.
-    disableAttachmentBehavior: ["SCALE"],
     metadata: {[ACTIVE_TURN_MARKER_KEY]: true, tokenId},
     layer: "ATTACHMENT",
     attachedTo: tokenId,
@@ -96,7 +93,9 @@ async function drawMarker(tokenId: string) {
       mime: "image/svg+xml",
     },
     grid: {
-      offset: {x: 0, y: 0},
+      // The image origin must be its center to align with token.position.
+      // A zero offset anchors the SVG's top-left corner at the token center.
+      offset: {x: 500, y: 500},
       dpi: 1000 / maxDimension,
     },
     text: {
