@@ -1,5 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
-import {OVERLAY_MODAL_ID,type ActiveTurn} from "./constants";
+import {OVERLAY_MODAL_ID,CONDITIONS_KEY,type ActiveTurn,type PlayerCondition} from "./constants";
+import {getTokenDisplayName} from "./token-name";
 
 // Use Owlbear's native notification system instead of an iframe or modal.
 // Native notifications do not create a layer over the scene, so map input
@@ -30,14 +31,22 @@ export async function prepareTurnOverlay(){
 export function openTurnOverlay(turn:ActiveTurn):Promise<void>{
   const turnKey=`${turn.tokenId}:${turn.updatedAt}:${turn.updatedBy}`;
   return enqueue(async()=>{
-    if(currentTurnKey===turnKey)return;
+    const items=await OBR.scene.items.getItems([turn.tokenId]);
+    const characterName=getTokenDisplayName(items[0],turn.name?.trim()||"Unknown Character");
+    const stored=items[0]?.metadata?.[CONDITIONS_KEY];
+    const conditions=Array.isArray(stored)?stored as PlayerCondition[]:[];
+    const conditionKey=conditions.map(condition=>`${condition.id}:${condition.icon}:${condition.name}`).join("|");
+    const notificationKey=`${turnKey}:${characterName}:${conditionKey}`;
+    if(currentTurnKey===notificationKey)return;
     if(notificationId){
       try{await OBR.notification.close(notificationId);}catch{/* It may have auto-dismissed. */}
       notificationId=undefined;
     }
-    const characterName=turn.name?.trim()||"Unknown Character";
-    notificationId=await OBR.notification.show(`⚔ YOUR TURN — ${characterName}`,"INFO");
-    currentTurnKey=turnKey;
+    const visibleConditions=conditions.slice(0,4).map(condition=>`${condition.icon?.trim()||"•"} ${condition.name}`).join(", ");
+    const overflow=conditions.length>4?` +${conditions.length-4} more`:"";
+    const details=conditions.length?` · ${visibleConditions}${overflow}`:"";
+    notificationId=await OBR.notification.show(`⚔ YOUR TURN — ${characterName}${details}`,"INFO");
+    currentTurnKey=notificationKey;
   });
 }
 

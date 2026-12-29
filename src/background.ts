@@ -49,7 +49,10 @@ async function sceneReady(ready:boolean){
   void syncTokenFlags(previousTurn,nextTurn);
   void syncOverlay(next);
  });
- offItems=OBR.scene.items.onChange(items=>void clearTurnIfTokenWasDeleted(items));
+ offItems=OBR.scene.items.onChange(items=>{
+  void clearTurnIfTokenWasDeleted(items);
+  if(activeTurn&&items.some(item=>item.id===activeTurn?.tokenId))void syncOverlay();
+ });
 }
 
 OBR.onReady(async()=>{

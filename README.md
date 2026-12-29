@@ -1,12 +1,12 @@
-# Combat Turn Indicator — prototype 0.5.8
+# Combat Turn Indicator — prototype 0.5.9
 
 ## Features
 - Adds **Your Turn** and **End Turn** to the Character context menu.
-- Shows a native Owlbear notification when a turn starts, including the active character name. Turn state is synchronized through shared Scene Metadata so connected players receive the same alert.
+- Shows a native Owlbear notification when a turn starts, including the active character name and up to four active conditions. Condition changes on the active character refresh the notification. Turn state is synchronized through shared Scene Metadata so connected players receive the same alert.
 - Displays the **Active Turn** marker using one transparent SVG attachment containing four tight-fit cyan-blue corner brackets with rounded ends. Each player renders a local copy from the shared Active Turn state, avoiding a room-wide item write.
 - Removes the previous token's Active Turn marker when the turn changes or ends.
 - Reads the active character name from the editable text label on the Owlbear token; falls back to the token item name when the label is blank.
-- Uses the current token label when a new turn notification is shown.
+- Uses the current token label when a turn notification is shown or refreshed.
 - Adds **Manage Conditions** to a Character's context menu.
 - Stores active conditions in that Character item's metadata, so conditions remain attached to the character.
 - Includes the 15 standard D&D 5e conditions and room-wide custom conditions, using familiar emoji icons for consistent cross-device display.
