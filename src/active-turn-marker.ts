@@ -1,30 +1,23 @@
 import OBR from "@owlbear-rodeo/sdk";
-import type {Shape} from "@owlbear-rodeo/sdk";
+import type {Image, Item} from "@owlbear-rodeo/sdk";
 import type {ActiveTurn} from "./constants";
 import {ACTIVE_TURN_MARKER_KEY} from "./constants";
 
-const BLUE = "#38BDF8";
 const markerPrefix = "active-turn-corner-";
+const markerId = (tokenId: string) => `${markerPrefix}${tokenId}`;
 
-type MarkerPart = {
-  id: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  shapeType: "RECTANGLE" | "CIRCLE";
-};
-
-function markerId(tokenId: string, index: number) {
-  return `${markerPrefix}${tokenId}-${index}`;
+async function getMarkers(tokenId: string): Promise<Item[]> {
+  const attachments = await OBR.scene.items.getItemAttachments([tokenId]);
+  return attachments.filter(
+    (item) =>
+      item.metadata?.[ACTIVE_TURN_MARKER_KEY] === true ||
+      item.id.startsWith(markerPrefix),
+  );
 }
 
 async function removeMarker(tokenId: string) {
   try {
-    const attachments = await OBR.scene.items.getItemAttachments([tokenId]);
-    const markers = attachments.filter(
-      (item) => item.metadata?.[ACTIVE_TURN_MARKER_KEY] === true,
-    );
+    const markers = await getMarkers(tokenId);
     if (markers.length) {
       await OBR.scene.items.deleteItems(markers.map((item) => item.id));
     }
@@ -34,65 +27,9 @@ async function removeMarker(tokenId: string) {
 }
 
 /**
- * Shape.position is the CENTER of the shape.
- * Build each corner from two thin bars with circular caps so the ends look rounded.
+ * One transparent SVG image contains all four rounded corner brackets.
+ * This keeps the marker to a single scene attachment instead of many shapes.
  */
-function createMarkerParts(tokenId: string, bounds: Awaited<ReturnType<typeof OBR.scene.items.getItemBounds>>): MarkerPart[] {
-  const size = Math.max(1, Math.min(bounds.width, bounds.height));
-  const thickness = Math.max(2.5, Math.min(5, size * 0.027));
-  const gap = Math.max(1, size * 0.012);
-  const length = Math.max(thickness * 3, size * 0.19);
-  const left = bounds.min.x - gap;
-  const right = bounds.max.x + gap;
-  const top = bounds.min.y - gap;
-  const bottom = bounds.max.y + gap;
-  const parts: MarkerPart[] = [];
-  let index = 0;
-
-  const addBar = (x1: number, y1: number, x2: number, y2: number) => {
-    const horizontal = Math.abs(x2 - x1) >= Math.abs(y2 - y1);
-    const width = horizontal ? length : thickness;
-    const height = horizontal ? thickness : length;
-    parts.push({
-      id: markerId(tokenId, index++),
-      x: (x1 + x2) / 2,
-      y: (y1 + y2) / 2,
-      width,
-      height,
-      shapeType: "RECTANGLE",
-    });
-  };
-
-  const addCap = (x: number, y: number) => {
-    parts.push({
-      id: markerId(tokenId, index++),
-      x,
-      y,
-      width: thickness,
-      height: thickness,
-      shapeType: "CIRCLE",
-    });
-  };
-
-  const addCorner = (x: number, y: number, dx: number, dy: number) => {
-    const endX = x + dx * length;
-    const endY = y + dy * length;
-    addBar(x, y, endX, y);
-    addBar(x, y, x, endY);
-    addCap(x, y);
-    addCap(endX, y);
-    addCap(x, endY);
-  };
-
-  // Four rounded L-shaped brackets, each kept just outside the token bounds.
-  addCorner(left, top, 1, 1);
-  addCorner(right, top, -1, 1);
-  addCorner(left, bottom, 1, -1);
-  addCorner(right, bottom, -1, -1);
-
-  return parts;
-}
-
 async function drawMarker(tokenId: string) {
   const [items, bounds] = await Promise.all([
     OBR.scene.items.getItems([tokenId]),
@@ -101,95 +38,85 @@ async function drawMarker(tokenId: string) {
   const token = items[0];
   if (!token) return;
 
-  const parts = createMarkerParts(tokenId, bounds);
-  const attachments = await OBR.scene.items.getItemAttachments([tokenId]);
-  const existing = attachments.filter(
-    (item) => item.metadata?.[ACTIVE_TURN_MARKER_KEY] === true,
-  );
-  const existingById = new Map(existing.map((item) => [item.id, item]));
-  const wantedIds = new Set(parts.map((part) => part.id));
-  const updates: Shape[] = [];
-  const additions: Shape[] = [];
+  const existing = await getMarkers(tokenId);
+  const primary = existing.find((item) => item.id === markerId(tokenId)) as Image | undefined;
 
-  for (const part of parts) {
-    const old = existingById.get(part.id) as Shape | undefined;
-    if (old) {
-      const changed =
-        Math.abs(old.position.x - part.x) > 0.25 ||
-        Math.abs(old.position.y - part.y) > 0.25 ||
-        Math.abs(old.width - part.width) > 0.25 ||
-        Math.abs(old.height - part.height) > 0.25 ||
-        old.shapeType !== part.shapeType;
-      if (changed) updates.push(old);
-      continue;
-    }
+  const maxDimension = Math.max(bounds.width, bounds.height);
+  if (!maxDimension) return;
 
-    additions.push({
-      id: part.id,
-      name: "Active Turn Corner",
-      type: "SHAPE",
-      visible: true,
-      locked: true,
-      createdUserId: OBR.player.id,
-      lastModified: new Date().toISOString(),
-      lastModifiedUserId: OBR.player.id,
-      zIndex: token.zIndex + 10,
-      disableAutoZIndex: true,
-      position: { x: part.x, y: part.y },
-      rotation: 0,
-      scale: { x: 1, y: 1 },
-      metadata: { [ACTIVE_TURN_MARKER_KEY]: true, tokenId },
-      layer: "ATTACHMENT",
-      attachedTo: tokenId,
-      disableHit: true,
-      width: part.width,
-      height: part.height,
-      shapeType: part.shapeType,
+  const marker: Image = {
+    id: markerId(tokenId),
+    name: "Active Turn Corner Brackets",
+    type: "IMAGE",
+    visible: true,
+    locked: true,
+    createdUserId: OBR.player.id,
+    lastModified: new Date().toISOString(),
+    lastModifiedUserId: OBR.player.id,
+    zIndex: token.zIndex + 10,
+    disableAutoZIndex: true,
+    position: {x: bounds.center.x, y: bounds.center.y},
+    rotation: 0,
+    scale: {
+      x: bounds.width / maxDimension,
+      y: bounds.height / maxDimension,
+    },
+    metadata: {[ACTIVE_TURN_MARKER_KEY]: true, tokenId},
+    layer: "ATTACHMENT",
+    attachedTo: tokenId,
+    disableHit: true,
+    image: {
+      url: new URL("active-turn-corner.svg", window.location.href).toString(),
+      width: 1000,
+      height: 1000,
+      mime: "image/svg+xml",
+    },
+    grid: {
+      offset: {x: 0, y: 0},
+      dpi: 1000 / maxDimension,
+    },
+    text: {
+      richText: [{type: "paragraph", children: [{text: ""}]}],
+      plainText: "",
       style: {
-        fillColor: BLUE,
-        fillOpacity: 0.98,
-        strokeColor: BLUE,
+        fillColor: "#FFFFFF",
+        fillOpacity: 0,
+        strokeColor: "#FFFFFF",
         strokeOpacity: 0,
         strokeWidth: 0,
-        strokeDash: [],
+        textAlign: "CENTER",
+        textAlignVertical: "MIDDLE",
+        fontFamily: "Roboto",
+        fontSize: 1,
+        fontWeight: 400,
+        lineHeight: 1,
+        padding: 0,
       },
+      type: "PLAIN",
+      width: "AUTO",
+      height: "AUTO",
+    },
+    textItemType: "LABEL",
+  };
+
+  if (primary) {
+    await OBR.scene.items.updateItems([primary], (drafts) => {
+      Object.assign(drafts[0], marker);
     });
+  } else {
+    await OBR.scene.items.addItems([marker]);
   }
 
-  if (updates.length) {
-    const updatesById = new Map(parts.map((part) => [part.id, part]));
-    await OBR.scene.items.updateItems(updates, (drafts) => {
-      for (const draft of drafts) {
-        const shape = draft as unknown as Shape;
-        const part = updatesById.get(shape.id);
-        if (!part) continue;
-        shape.position = { x: part.x, y: part.y };
-        shape.width = part.width;
-        shape.height = part.height;
-        shape.shapeType = part.shapeType;
-        shape.style.fillColor = BLUE;
-        shape.style.fillOpacity = 0.98;
-        shape.style.strokeOpacity = 0;
-        shape.style.strokeWidth = 0;
-      }
-    });
-  }
-
-  // Add all missing pieces together to avoid the marker appearing in stages.
-  if (additions.length) await OBR.scene.items.addItems(additions);
-
-  const stale = existing.filter((item) => !wantedIds.has(item.id));
-  if (stale.length) {
-    await OBR.scene.items.deleteItems(stale.map((item) => item.id));
+  // Clean up the previous multi-piece implementation and leave exactly one item.
+  const obsolete = existing.filter((item) => item.id !== marker.id);
+  if (obsolete.length) {
+    await OBR.scene.items.deleteItems(obsolete.map((item) => item.id));
   }
 }
 
 let syncQueue: Promise<void> = Promise.resolve();
 
-/**
- * Serialize local and metadata-listener updates to prevent duplicate shared markers.
- * The initiating player creates the marker; all players see the shared attachment.
- */
+/** Only the player who starts the turn creates the shared marker. */
 export function syncActiveTurnMarker(
   previous: ActiveTurn | null,
   next: ActiveTurn | null,
