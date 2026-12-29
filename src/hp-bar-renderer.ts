@@ -225,17 +225,18 @@ async function renderHpBars(): Promise<void> {
     const barWidth = tokenWidth * 0.78;
     const barHeight = tokenHeight * 0.075;
     const barBottomInset = tokenHeight * 0.035;
-    const barY = bounds.max.y - barBottomInset - barHeight / 2;
+    const tokenCenter = token.position;
+    const barY = tokenCenter.y + tokenHeight / 2 - barBottomInset - barHeight / 2;
     const badgeSize = minDimension * 0.2;
     const badgeGap = minDimension * 0.035;
     const rightInset = tokenWidth * 0.045;
 
     if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
-      const trackPosition = { x: bounds.center.x, y: barY };
+      const trackPosition = { x: tokenCenter.x, y: barY };
       schedule(makeShape(
         trackId, token, trackPosition.x, trackPosition.y,
-        barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 18
+        barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
       ));
 
       const percent = hpPercent ?? 0;
@@ -243,12 +244,12 @@ async function renderHpBars(): Promise<void> {
       const fillId = displayId(tokenId, "hp-fill");
       if (fillWidth > 0.001) {
         const fillPosition = {
-          x: bounds.center.x - barWidth / 2 + fillWidth / 2,
+          x: tokenCenter.x - barWidth / 2 + fillWidth / 2,
           y: barY
         };
         schedule(makeShape(
           fillId, token, fillPosition.x, fillPosition.y,
-          fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 19
+          fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
         ));
       }
 
@@ -257,8 +258,8 @@ async function renderHpBars(): Promise<void> {
         const textId = displayId(tokenId, "hp-value");
         schedule(makeText(
           textId, token, trackPosition.x, trackPosition.y,
-          barWidth, barHeight, barHeight * 0.72,
-          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 22
+          barWidth, barHeight, barHeight * 0.9,
+          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33
         ));
       }
     }
@@ -269,10 +270,10 @@ async function renderHpBars(): Promise<void> {
 
     if (indicators.length) {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;
-      const firstCenterX = bounds.max.x - rightInset - groupWidth + badgeSize / 2;
+      const firstCenterX = tokenCenter.x + tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
       const badgeY = hasHp
         ? barY - barHeight / 2 - badgeSize / 2
-        : bounds.max.y - minDimension * 0.045 - badgeSize / 2;
+        : tokenCenter.y + tokenHeight / 2 - minDimension * 0.045 - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {
         const centerX = firstCenterX + index * (badgeSize + badgeGap);
@@ -282,12 +283,12 @@ async function renderHpBars(): Promise<void> {
         schedule(makeShape(
           circleId, token, position.x, position.y,
           badgeSize, badgeSize, indicator.color, OPACITY.indicator,
-          23, "CIRCLE"
+          32, "CIRCLE"
         ));
         schedule(makeText(
           textId, token, position.x, position.y,
           badgeSize, badgeSize, badgeSize * 0.48,
-          indicator.value, 24
+          indicator.value, 33
         ));
       });
     }
