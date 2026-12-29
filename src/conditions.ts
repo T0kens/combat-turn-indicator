@@ -14,6 +14,7 @@ const standardDefaults:PlayerCondition[]=[
 const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 let active:PlayerCondition[]=[];let custom:PlayerCondition[]=[];let characterName="Character";let showOnToken=false;
 let standardColors:Record<string,string>={};
+let conditionSearch="";
 const status=el<HTMLElement>("status");
 const standard=()=>standardDefaults.map(c=>({...c,color:standardColors[c.id]||c.color}));
 
@@ -31,8 +32,8 @@ function makeOption(c:PlayerCondition,kind:"standard"|"custom"){
  const picker=document.createElement("input");picker.type="color";picker.className="condition-color-picker";picker.value=c.color;
  picker.title="Change "+c.name+" color";picker.setAttribute("aria-label","Change "+c.name+" color");
  picker.addEventListener("change",()=>void updateColor(c,picker.value,kind));
- const reset=document.createElement("button");reset.type="button";reset.className="condition-reset";reset.textContent="↺";reset.title="Reset color";
- reset.addEventListener("click",()=>{const defaultColor=kind==="standard"?(standardDefaults.find(x=>x.id===c.id)?.color||c.color):"#8b7cf6";void updateColor(c,defaultColor,kind);});wrapper.append(reset);
+ const reset=document.createElement("button");reset.type="button";reset.className="condition-reset";reset.textContent="↺";reset.title="Reset "+c.name+" to its default color";reset.setAttribute("aria-label",reset.title);
+ reset.addEventListener("click",()=>{const defaultColor=kind==="standard"?(standardDefaults.find(x=>x.id===c.id)?.color||c.color):(c.defaultColor||"#8b7cf6");void updateColor(c,defaultColor,kind);});wrapper.append(reset);
  wrapper.append(picker);
  if(kind==="custom"){
   const remove=document.createElement("button");remove.type="button";remove.className="condition-delete";remove.textContent="×";remove.title="Delete "+c.name;
@@ -46,8 +47,12 @@ function render(){
  const a=el<HTMLDivElement>("active-list");a.replaceChildren();
  if(!active.length){const p=document.createElement("p");p.className="empty";p.textContent="No active conditions.";a.append(p);}
  active.forEach(c=>{const b=makeChip(c);b.classList.add("active-entry");a.append(b);});
- el<HTMLDivElement>("standard-list").replaceChildren(...standard().map(c=>makeOption(c,"standard")));
- el<HTMLDivElement>("custom-list").replaceChildren(...custom.map(c=>makeOption(c,"custom")));
+ const query=conditionSearch.trim().toLowerCase();
+ const standardItems=standard().filter(c=>!query||c.name.toLowerCase().includes(query));
+ const customItems=custom.filter(c=>!query||c.name.toLowerCase().includes(query));
+ el<HTMLDivElement>("standard-list").replaceChildren(...standardItems.map(c=>makeOption(c,"standard")));
+ el<HTMLDivElement>("custom-list").replaceChildren(...customItems.map(c=>makeOption(c,"custom")));
+ el<HTMLElement>("custom-count").textContent=String(custom.length);
 }
 
 let badgeSyncQueue:Promise<void>=Promise.resolve();
@@ -116,7 +121,7 @@ async function updateColor(c:PlayerCondition,color:string,kind:"standard"|"custo
   try{await saveStandardColors();if(active.some(x=>x.id===c.id))await saveActive();status.textContent=c.name+" color updated for everyone.";}
   catch(error){status.textContent="Could not save color.";console.error(error);}
  }else{
-  custom=custom.map(x=>x.id===c.id?{...x,color}:x);active=active.map(x=>x.id===c.id?{...x,color}:x);render();
+  custom=custom.map(x=>x.id===c.id?{...x,defaultColor:x.defaultColor||x.color,color}:x);active=active.map(x=>x.id===c.id?{...x,color}:x);render();
   try{await OBR.scene.setMetadata({[CUSTOM_CONDITIONS_KEY]:custom});if(active.some(x=>x.id===c.id))await saveActive();status.textContent=c.name+" color updated for everyone.";}
   catch(error){status.textContent="Could not save color.";console.error(error);}
  }
@@ -134,7 +139,7 @@ async function setShowOnToken(value:boolean){
 async function addCustom(name:string,color:string){
  const clean=name.trim(),id="custom-"+clean.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");if(!clean)return;
  if([...standard(),...custom].some(c=>c.id===id||c.name.toLowerCase()===clean.toLowerCase())){status.textContent="That condition already exists.";return;}
- const c:PlayerCondition={id,name:clean,color,icon:"✦",custom:true};custom=[...custom,c];
+ const c:PlayerCondition={id,name:clean,color,defaultColor:color,icon:"✦",custom:true};custom=[...custom,c];
  await OBR.scene.setMetadata({[CUSTOM_CONDITIONS_KEY]:custom});render();await toggle(c);
 }
 async function init(){
@@ -145,7 +150,7 @@ async function init(){
   const stored=item.metadata?.[CONDITIONS_KEY];active=Array.isArray(stored)?stored as PlayerCondition[]:[];
   showOnToken=item.metadata?.[CONDITION_DISPLAY_KEY]===true;
   const meta=await OBR.scene.getMetadata(),saved=meta[CUSTOM_CONDITIONS_KEY],savedColors=meta[STANDARD_CONDITION_COLORS_KEY];
-  custom=Array.isArray(saved)?saved as PlayerCondition[]:[];standardColors=savedColors&&typeof savedColors==="object"?savedColors as Record<string,string>:{};
+  custom=Array.isArray(saved)?(saved as PlayerCondition[]).map(c=>({...c,defaultColor:c.defaultColor||c.color})):[];standardColors=savedColors&&typeof savedColors==="object"?savedColors as Record<string,string>:{};
   active=active.map(c=>{const standardDefault=standardDefaults.find(x=>x.id===c.id);return standardDefault?{...c,color:standardColors[c.id]||standardDefault.color}:({...c,color:custom.find(x=>x.id===c.id)?.color||c.color});});
   render();await syncTokenBadge();
   OBR.scene.items.onChange(next=>{
@@ -160,10 +165,12 @@ async function init(){
    if(!displayWritePending||incomingDisplay===expectedDisplayValue)showOnToken=incomingDisplay;
    render();void syncTokenBadge();
   });
-  OBR.scene.onMetadataChange(next=>{const value=next[CUSTOM_CONDITIONS_KEY],colors=next[STANDARD_CONDITION_COLORS_KEY];custom=Array.isArray(value)?value as PlayerCondition[]:[];standardColors=colors&&typeof colors==="object"?colors as Record<string,string>:{};active=active.map(c=>{const base=standardDefaults.find(x=>x.id===c.id);return base?{...c,color:standardColors[c.id]||base.color}:{...c,color:custom.find(x=>x.id===c.id)?.color||c.color};});render();void syncTokenBadge();});
+  OBR.scene.onMetadataChange(next=>{const value=next[CUSTOM_CONDITIONS_KEY],colors=next[STANDARD_CONDITION_COLORS_KEY];custom=Array.isArray(value)?(value as PlayerCondition[]).map(c=>({...c,defaultColor:c.defaultColor||c.color})):[];standardColors=colors&&typeof colors==="object"?colors as Record<string,string>:{};active=active.map(c=>{const base=standardDefaults.find(x=>x.id===c.id);return base?{...c,color:standardColors[c.id]||base.color}:{...c,color:custom.find(x=>x.id===c.id)?.color||c.color};});render();void syncTokenBadge();});
  });
 }
 el<HTMLButtonElement>("close").addEventListener("click",()=>void OBR.modal.close(CONDITION_MODAL_ID));
 el<HTMLInputElement>("show-on-token").addEventListener("change",event=>void setShowOnToken((event.currentTarget as HTMLInputElement).checked));
+el<HTMLInputElement>("condition-search").addEventListener("input",event=>{conditionSearch=(event.currentTarget as HTMLInputElement).value;render();const search=el<HTMLInputElement>("condition-search");search.focus();search.setSelectionRange(search.value.length,search.value.length);});
+document.addEventListener("keydown",event=>{if(event.key==="/"&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!(event.target instanceof HTMLInputElement)&&!(event.target instanceof HTMLTextAreaElement)){event.preventDefault();el<HTMLInputElement>("condition-search").focus();}if(event.key==="Escape"&&document.activeElement===el<HTMLInputElement>("condition-search")){el<HTMLInputElement>("condition-search").value="";conditionSearch="";render();}});
 el<HTMLFormElement>("custom-form").addEventListener("submit",event=>{event.preventDefault();const name=el<HTMLInputElement>("custom-name"),color=el<HTMLInputElement>("custom-color");void addCustom(name.value,color.value).then(()=>{name.value="";}).catch(error=>{status.textContent="Could not create custom condition.";console.error(error);});});
 void init();
