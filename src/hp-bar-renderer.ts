@@ -27,7 +27,7 @@ function displayId(tokenId: string, key: string) {
   return `${PREFIX}${key}-${tokenId}`;
 }
 
-function baseLabel(id: string, token: Item, x: number, y: number, zOffset = 20) {
+function baseLabel(id: string, token: Item, x: number, y: number, zOffset = 20, disableScale = false) {
   return buildLabel()
     .id(id)
     .position({ x, y })
@@ -37,13 +37,13 @@ function baseLabel(id: string, token: Item, x: number, y: number, zOffset = 20) 
     .visible(true)
     .disableHit(true)
     .disableAutoZIndex(true)
-    // Keep screen-space Labels upright and prevent inherited token scaling.
-    .disableAttachmentBehavior(["ROTATION", "SCALE"])
+    // Keep Labels upright; only fixed-size stat badges disable inherited token scaling.
+    .disableAttachmentBehavior(disableScale ? ["ROTATION", "SCALE"] : ["ROTATION"])
     .zIndex(token.zIndex + zOffset);
 }
 
 function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string, value: string): Label {
-  return baseLabel(id, token, x, y, 21)
+  return baseLabel(id, token, x, y, 21, true)
     .name("Combat Stat Indicator")
     .plainText(value)
     .width(size)
