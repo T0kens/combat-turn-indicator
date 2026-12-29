@@ -50,8 +50,8 @@ function makeCircle(id: string, token: Item, x: number, y: number, size: number,
     .height(size)
     .padding(0)
     .fontFamily("Roboto")
-    // Label dimensions and font sizes are already screen-space pixels in Owlbear.
-    .fontSize(Math.max(6, Math.min(16, size * 0.48)))
+    // Scale the bubble text directly with its token-relative diameter.
+    .fontSize(Math.max(1, size * 0.48))
     .fontWeight(850)
     .textAlign("CENTER")
     .textAlignVertical("MIDDLE")
@@ -260,15 +260,17 @@ async function renderHpBars(): Promise<void> {
     if (hasTemp) indicators.push({ key: "temp", color: COLORS.temp });
 
     if (indicators.length) {
-      const size = Math.max(8, Math.min(29, Math.min(tokenScreenWidth, tokenScreenHeight) * 0.29));
-      const gap = Math.max(3, size * 0.16);
-      const rightInset = Math.max(3, tokenScreenWidth * 0.04);
+      // Keep AC/THP bubbles proportional to the token at every zoom level.
+      // Do not clamp to a fixed screen-pixel size: that makes them appear to resize independently.
+      const size = Math.max(1, Math.min(tokenScreenWidth, tokenScreenHeight) * 0.29);
+      const gap = size * 0.16;
+      const rightInset = tokenScreenWidth * 0.04;
       const groupWidth = indicators.length * size + (indicators.length - 1) * gap;
       const firstCenterX = bounds.max.x - (rightInset + groupWidth - size / 2) / scale;
-      const circleGapAboveBar = Math.max(3, size * 0.14);
+      const circleGapAboveBar = size * 0.14;
       const circleY = hasHp
         ? barY - (barHeight / 2 + circleGapAboveBar + size / 2) / scale
-        : bounds.max.y - (Math.max(3, tokenScreenHeight * 0.04) + size / 2) / scale;
+        : bounds.max.y - (tokenScreenHeight * 0.04 + size / 2) / scale;
 
       indicators.forEach((indicator, index) => {
         const id = displayId(tokenId, indicator.key);
