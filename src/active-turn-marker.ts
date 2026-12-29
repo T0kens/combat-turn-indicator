@@ -23,7 +23,8 @@ async function drawMarker(tokenId:string){
  const bounds=await OBR.scene.items.getItemBounds([tokenId]);
  const size=Math.max(1,Math.min(bounds.width,bounds.height));
  const thickness=Math.max(2,Math.min(5,size*0.025));
- const gap=Math.max(2,size*0.035);
+ // Tight Fit: keep the brackets close to the token, including small tokens.
+ const gap=Math.max(1,size*0.015);
  const length=Math.max(thickness*3,size*0.19);
  const left=bounds.min.x-gap, right=bounds.max.x+gap;
  const top=bounds.min.y-gap, bottom=bounds.max.y+gap;
