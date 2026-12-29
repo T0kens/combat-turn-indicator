@@ -44,7 +44,25 @@ async function drawMarker(tokenId: string) {
   const existing = await getMarkers(tokenId);
   const primary = existing.find((item) => item.id === markerId(tokenId)) as Image | undefined;
 
-  const maxDimension = Math.max(bounds.width, bounds.height);
+  // Attachments inherit the character token's scale. Size the SVG from the
+  // token's unscaled image dimensions; using world bounds here applies the
+  // token scale twice and makes the brackets too large/small.
+  const tokenImage = token as Partial<Image>;
+  const dpi = tokenImage.grid?.dpi;
+  const imageWidth = tokenImage.image?.width;
+  const imageHeight = tokenImage.image?.height;
+  const hasImageDimensions =
+    typeof dpi === "number" && dpi > 0 &&
+    typeof imageWidth === "number" && imageWidth > 0 &&
+    typeof imageHeight === "number" && imageHeight > 0;
+
+  const baseWidth = hasImageDimensions
+    ? imageWidth! / dpi!
+    : bounds.width / Math.max(Math.abs(token.scale.x), 0.0001);
+  const baseHeight = hasImageDimensions
+    ? imageHeight! / dpi!
+    : bounds.height / Math.max(Math.abs(token.scale.y), 0.0001);
+  const maxDimension = Math.max(baseWidth, baseHeight);
   if (!maxDimension) return;
 
   const marker: Image = {
@@ -58,11 +76,12 @@ async function drawMarker(tokenId: string) {
     lastModifiedUserId: OBR.player.id,
     zIndex: token.zIndex + 10,
     disableAutoZIndex: true,
-    position: {x: bounds.center.x, y: bounds.center.y},
+    // Zero offset from the parent keeps the marker centered as the token moves.
+    position: token.position,
     rotation: 0,
     scale: {
-      x: bounds.width / maxDimension,
-      y: bounds.height / maxDimension,
+      x: baseWidth / maxDimension,
+      y: baseHeight / maxDimension,
     },
     metadata: {[ACTIVE_TURN_MARKER_KEY]: true, tokenId},
     layer: "ATTACHMENT",
