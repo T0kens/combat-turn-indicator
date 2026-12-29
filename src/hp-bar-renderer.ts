@@ -14,31 +14,22 @@ const COLORS = {
   hp: "#d94b4b",
   hpDark: "#762d36",
   temp: "#259b68",
-  tempDark: "#14583f",
   ac: "#318bd4",
-  acDark: "#1c4d79",
   text: "#ffffff"
 };
+const OPACITY = {
+  indicator: 0.52,
+  hpTrack: 0.38,
+  hpFill: 0.68
+};
 
-function bubbleId(tokenId: string, key: string) {
+function displayId(tokenId: string, key: string) {
   return `${PREFIX}${key}-${tokenId}`;
 }
 
-function makePill(
-  id: string,
-  token: Item,
-  x: number,
-  y: number,
-  text: string,
-  width: number,
-  height: number,
-  color: string,
-  fontSize = 11
-): Label {
+function baseLabel(id: string, token: Item, x: number, y: number, zOffset = 20) {
   return buildLabel()
     .id(id)
-    .name("Combat Stat Bubble")
-    .plainText(text)
     .position({ x, y })
     .attachedTo(token.id)
     .layer("ATTACHMENT")
@@ -47,17 +38,21 @@ function makePill(
     .disableHit(true)
     .disableAutoZIndex(true)
     .disableAttachmentBehavior(["ROTATION", "SCALE"])
-    .zIndex(token.zIndex + 20)
-    .width(width)
-    .height(height)
-    .padding(3)
-    .fontFamily("Inter")
-    .fontSize(fontSize)
-    .fontWeight(850)
-    .fillColor(COLORS.text)
-    .fillOpacity(1)
+    .zIndex(token.zIndex + zOffset);
+}
+
+function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string): Label {
+  return baseLabel(id, token, x, y, 21)
+    .name("Combat Stat Indicator")
+    .plainText(" ")
+    .width(size)
+    .height(size)
+    .padding(0)
+    .fontSize(1)
+    .fillColor(color)
+    .fillOpacity(0)
     .backgroundColor(color)
-    .backgroundOpacity(1)
+    .backgroundOpacity(OPACITY.indicator)
     .cornerRadius(999)
     .build();
 }
@@ -68,29 +63,42 @@ function makeBar(
   x: number,
   y: number,
   width: number,
-  color: string
+  height: number,
+  color: string,
+  opacity: number,
+  zOffset = 18
 ): Label {
-  return buildLabel()
-    .id(id)
+  return baseLabel(id, token, x, y, zOffset)
     .name("Combat HP Bar")
     .plainText(" ")
-    .position({ x, y })
-    .attachedTo(token.id)
-    .layer("ATTACHMENT")
-    .locked(true)
-    .visible(true)
-    .disableHit(true)
-    .disableAutoZIndex(true)
-    .disableAttachmentBehavior(["ROTATION", "SCALE"])
-    .zIndex(token.zIndex + 18)
     .width(Math.max(1, width))
-    .height(7)
+    .height(height)
     .padding(0)
     .fontSize(1)
     .fillColor(color)
-    .fillOpacity(1)
+    .fillOpacity(0)
     .backgroundColor(color)
-    .backgroundOpacity(1)
+    .backgroundOpacity(opacity)
+    .cornerRadius(999)
+    .build();
+}
+
+function makeHpText(id: string, token: Item, x: number, y: number, width: number, height: number, text: string): Label {
+  return baseLabel(id, token, x, y, 22)
+    .name("Combat HP Value")
+    .plainText(text)
+    .width(Math.max(1, width))
+    .height(height)
+    .padding(0)
+    .fontFamily("Inter")
+    .fontSize(Math.max(7, Math.min(10, width * 0.075)))
+    .fontWeight(850)
+    .textAlign("CENTER")
+    .textAlignVertical("MIDDLE")
+    .fillColor(COLORS.text)
+    .fillOpacity(1)
+    .backgroundColor("#000000")
+    .backgroundOpacity(0)
     .cornerRadius(999)
     .build();
 }
@@ -103,8 +111,19 @@ async function removeAllOwnedDisplays(): Promise<void> {
   if (owned.length) await OBR.scene.local.deleteItems(owned.map(item => item.id));
 }
 
-function itemWidth(text: string): number {
-  return Math.max(38, Math.ceil(text.length * 7 + 18));
+function needsUpdate(old: Label, next: Label): boolean {
+  return old.zIndex !== next.zIndex
+    || old.text.plainText !== next.text.plainText
+    || Math.abs(old.position.x - next.position.x) > 0.5
+    || Math.abs(old.position.y - next.position.y) > 0.5
+    || old.text.width !== next.text.width
+    || old.text.height !== next.text.height
+    || old.text.style.fontSize !== next.text.style.fontSize
+    || old.text.style.fillColor !== next.text.style.fillColor
+    || old.text.style.fillOpacity !== next.text.style.fillOpacity
+    || old.style.backgroundColor !== next.style.backgroundColor
+    || old.style.backgroundOpacity !== next.style.backgroundOpacity
+    || old.style.cornerRadius !== next.style.cornerRadius;
 }
 
 async function renderHpBars(): Promise<void> {
@@ -151,103 +170,99 @@ async function renderHpBars(): Promise<void> {
   const additions: Label[] = [];
   const updates: Array<{ old: Label; next: Label }> = [];
 
+  const schedule = (next: Label) => {
+    const oldItem = existing.get(next.id);
+    if (!oldItem) {
+      additions.push(next);
+    } else if (oldItem.type === "LABEL") {
+      const old = oldItem as Label;
+      if (needsUpdate(old, next)) updates.push({ old, next });
+    } else {
+      void OBR.scene.local.deleteItems([next.id]);
+      additions.push(next);
+    }
+  };
+
   for (const tokenId of tokenIds) {
     const token = tokenById.get(tokenId);
     if (!token || token.layer === "ATTACHMENT") continue;
 
     const bounds = await OBR.scene.items.getItemBounds([tokenId]);
-    const centerX = bounds.center.x;
     const hpPercent = validPercentages.get(tokenId);
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
+    const hasHp = role === "GM" ? !!exactStats?.hp : hpPercent !== undefined;
+    const hasAc = role === "GM" && exactStats?.ac !== null && exactStats?.ac !== undefined;
+    const hasTemp = role === "GM" && !!exactStats?.hp && exactStats.hp.temporary > 0;
 
-    const pills: Array<{ key: string; text: string; color: string }> = [];
-    if (role === "GM" && exactStats?.hp) {
-      pills.push({
-        key: "hp",
-        text: `HP ${exactStats.hp.current}/${exactStats.hp.maximum}`,
-        color: COLORS.hp
-      });
-    }
-    if (role === "GM" && exactStats?.hp && exactStats.hp.temporary > 0) {
-      pills.push({
-        key: "temp",
-        text: `THP ${exactStats.hp.temporary}`,
-        color: COLORS.temp
-      });
-    }
-    if (role === "GM" && exactStats && exactStats.ac !== null) {
-      pills.push({
-        key: "ac",
-        text: `AC ${exactStats.ac}`,
-        color: COLORS.ac
-      });
-    }
+    // HP stays inside the lower edge of the token, with its value centered independently of the fill.
+    let barWidth = 0;
+    let barHeight = 0;
+    let barY = 0;
+    if (hasHp && hpPercent !== undefined || (role === "GM" && exactStats?.hp)) {
+      barWidth = Math.max(1, Math.min(bounds.width * 0.78, 120));
+      barHeight = Math.max(8, Math.min(12, bounds.height * 0.12));
+      const bottomInset = Math.max(2, bounds.height * 0.035);
+      barY = bounds.max.y - bottomInset - barHeight / 2;
 
-    if (pills.length) {
-      const gap = 4;
-      const widths = pills.map(pill => itemWidth(pill.text));
-      const totalWidth = widths.reduce((sum, width) => sum + width, 0) + gap * (pills.length - 1);
-      let cursor = centerX - totalWidth / 2;
-      const y = bounds.min.y - 13;
-      for (let index = 0; index < pills.length; index++) {
-        const pill = pills[index];
-        const width = widths[index];
-        const id = bubbleId(tokenId, pill.key);
-        wanted.add(id);
-        const next = makePill(id, token, cursor + width / 2, y, pill.text, width, 22, pill.color);
-        const oldItem = existing.get(id);
-        if (!oldItem) additions.push(next);
-        else if (oldItem.type === "LABEL") {
-          const old = oldItem as Label;
-          if (
-            old.text.plainText !== next.text.plainText ||
-            Math.abs(old.position.x - next.position.x) > 0.5 ||
-            Math.abs(old.position.y - next.position.y) > 0.5 ||
-            old.text.width !== next.text.width ||
-            old.text.height !== next.text.height ||
-            old.style.backgroundColor !== next.style.backgroundColor
-          ) updates.push({ old, next });
-        } else {
-          await OBR.scene.local.deleteItems([id]);
-          additions.push(next);
-        }
-        cursor += width + gap;
-      }
-    }
+      const trackId = displayId(tokenId, "hp-track");
+      wanted.add(trackId);
+      schedule(makeBar(trackId, token, bounds.center.x, barY, barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 18));
 
-    if (hpPercent !== undefined) {
-      const width = Math.max(8, Math.min(bounds.width * 0.72, 120));
-      const centerY = bounds.max.y - Math.max(8, bounds.height * 0.09);
-      const backgroundId = bubbleId(tokenId, "hp-track");
-      const fillId = bubbleId(tokenId, "hp-fill");
-      wanted.add(backgroundId);
-      const background = makeBar(backgroundId, token, centerX, centerY, width, COLORS.hpDark);
-      const oldBackground = existing.get(backgroundId);
-      if (!oldBackground) additions.push(background);
-      else if (oldBackground.type === "LABEL") {
-        const old = oldBackground as Label;
-        if (Math.abs(old.position.x - background.position.x) > 0.5 ||
-            Math.abs(old.position.y - background.position.y) > 0.5 ||
-            old.text.width !== background.text.width) updates.push({ old, next: background });
-      }
-
-      const fillWidth = width * hpPercent / 100;
-      if (fillWidth > 0) {
+      const percent = hpPercent ?? 0;
+      const fillWidth = barWidth * percent / 100;
+      const fillId = displayId(tokenId, "hp-fill");
+      if (fillWidth > 0.5) {
         wanted.add(fillId);
-        const fill = makeBar(fillId, token, centerX - width / 2 + fillWidth / 2, centerY, fillWidth, COLORS.hp);
-        const oldFill = existing.get(fillId);
-        if (!oldFill) additions.push(fill);
-        else if (oldFill.type === "LABEL") {
-          const old = oldFill as Label;
-          if (Math.abs(old.position.x - fill.position.x) > 0.5 ||
-              Math.abs(old.position.y - fill.position.y) > 0.5 ||
-              old.text.width !== fill.text.width) updates.push({ old, next: fill });
-        }
+        const fill = makeBar(
+          fillId, token,
+          bounds.center.x - barWidth / 2 + fillWidth / 2,
+          barY, fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 19
+        );
+        schedule(fill);
       }
+
+      // Exact HP values remain GM-only. Player clients receive only the shared percentage.
+      if (role === "GM" && exactStats?.hp) {
+        const textId = displayId(tokenId, "hp-value");
+        wanted.add(textId);
+        schedule(makeHpText(
+          textId, token, bounds.center.x, barY, barWidth, barHeight,
+          `${exactStats.hp.current} / ${exactStats.hp.maximum}`
+        ));
+      }
+    }
+
+    // AC and THP sit on the right side, directly above the HP bar.
+    const indicators: Array<{ key: string; color: string }> = [];
+    if (hasAc) indicators.push({ key: "ac", color: COLORS.ac });
+    if (hasTemp) indicators.push({ key: "temp", color: COLORS.temp });
+
+    if (indicators.length) {
+      const size = Math.max(18, Math.min(29, Math.min(bounds.width, bounds.height) * 0.29));
+      const gap = Math.max(3, size * 0.16);
+      const rightInset = Math.max(3, bounds.width * 0.04);
+      const groupWidth = indicators.length * size + (indicators.length - 1) * gap;
+      const firstCenterX = bounds.max.x - rightInset - groupWidth + size / 2;
+      const circleGapAboveBar = Math.max(3, size * 0.14);
+      const circleY = hasHp
+        ? barY - barHeight / 2 - circleGapAboveBar - size / 2
+        : bounds.max.y - Math.max(3, bounds.height * 0.04) - size / 2;
+
+      indicators.forEach((indicator, index) => {
+        const id = displayId(tokenId, indicator.key);
+        wanted.add(id);
+        schedule(makeCircle(
+          id, token,
+          firstCenterX + index * (size + gap),
+          circleY,
+          size,
+          indicator.color
+        ));
+      });
     }
   }
 
-  for (const [id, item] of existing) {
+  for (const [id] of existing) {
     if (!wanted.has(id)) await OBR.scene.local.deleteItems([id]);
   }
 
