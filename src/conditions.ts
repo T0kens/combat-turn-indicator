@@ -7,7 +7,7 @@ const itemId=new URLSearchParams(location.search).get("itemId");
 const standardDefaults:PlayerCondition[]=[
  ["blinded","Blinded","#9aa6b2","🙈"],["charmed","Charmed","#e879a8","💗"],["deafened","Deafened","#8b9bb0","🔇"],
  ["exhaustion","Exhaustion","#d69b52","🥱"],["frightened","Frightened","#a78bfa","😨"],["grappled","Grappled","#e59b63","🤝"],
- ["incapacitated","Incapacitated","#b0a7a0","🚫"],["invisible","Invisible","#7dd3fc","👻"],["paralyzed","Paralyzed","#d6a6ef","🧊"],
+ ["incapacitated","Incapacitated","#b0a7a0","🚫"],["invisible","Invisible","#7dd3fc","👻"],["paralyzed","Paralyzed","#d6a6ef","⚡"],
  ["petrified","Petrified","#a7a7a7","🗿"],["poisoned","Poisoned","#4ade80","☠️"],["prone","Prone","#a87950","⬇️"],
  ["restrained","Restrained","#f87171","⛓️"],["stunned","Stunned","#facc15","💫"],["unconscious","Unconscious","#8295b5","😵"]
 ].map(([id,name,color,icon])=>({id:String(id),name:String(name),color:String(color),icon:String(icon)}));
@@ -43,6 +43,7 @@ function makeOption(c:PlayerCondition,kind:"standard"|"custom"){
  reset.addEventListener("click",()=>{const defaultColor=kind==="standard"?(standardDefaults.find(x=>x.id===c.id)?.color||c.color):(c.defaultColor||"#8b7cf6");void updateColor(c,defaultColor,kind);});wrapper.append(reset);
  wrapper.append(picker);
  if(kind==="custom"){
+  const iconPicker=document.createElement("input");iconPicker.type="text";iconPicker.className="condition-icon-picker";iconPicker.value=c.icon||"⭐";iconPicker.maxLength=8;iconPicker.title="Edit "+c.name+" emoji";iconPicker.setAttribute("aria-label","Edit "+c.name+" emoji");iconPicker.addEventListener("change",()=>void updateCustomIcon(c,iconPicker.value));wrapper.append(iconPicker);
   const remove=document.createElement("button");remove.type="button";remove.className="condition-delete";remove.textContent="×";remove.title="Delete "+c.name;
   remove.addEventListener("click",()=>void deleteCustom(c));wrapper.append(remove);
  }
@@ -133,6 +134,14 @@ async function updateColor(c:PlayerCondition,color:string,kind:"standard"|"custo
   catch(error){status.textContent="Could not save color.";console.error(error);}
  }
 }
+async function updateCustomIcon(c:PlayerCondition,icon:string){
+ const nextIcon=icon.trim()||"⭐";
+ custom=custom.map(entry=>entry.id===c.id?{...entry,icon:nextIcon}:entry);
+ active=active.map(entry=>entry.id===c.id?{...entry,icon:nextIcon}:entry);
+ render();
+ try{await OBR.scene.setMetadata({[CUSTOM_CONDITIONS_KEY]:custom});if(active.some(entry=>entry.id===c.id))await saveActive();else await syncTokenBadge();status.textContent=c.name+" icon updated for everyone.";}
+ catch(error){status.textContent="Could not save icon.";console.error(error);}
+}
 async function deleteCustom(c:PlayerCondition){
  custom=custom.filter(x=>x.id!==c.id);active=active.filter(x=>x.id!==c.id);render();
  try{await OBR.scene.setMetadata({[CUSTOM_CONDITIONS_KEY]:custom});await saveActive();status.textContent=c.name+" deleted.";}
@@ -157,7 +166,7 @@ async function init(){
   const stored=item.metadata?.[CONDITIONS_KEY];active=Array.isArray(stored)?stored as PlayerCondition[]:[];
   showOnToken=item.metadata?.[CONDITION_DISPLAY_KEY]===true;
   const meta=await OBR.scene.getMetadata(),saved=meta[CUSTOM_CONDITIONS_KEY],savedColors=meta[STANDARD_CONDITION_COLORS_KEY];
-  custom=Array.isArray(saved)?(saved as PlayerCondition[]).map(c=>({...c,defaultColor:c.defaultColor||c.color,icon:"⭐"})):[];standardColors=savedColors&&typeof savedColors==="object"?savedColors as Record<string,string>:{};
+  custom=Array.isArray(saved)?(saved as PlayerCondition[]).map(c=>({...c,defaultColor:c.defaultColor||c.color,icon:c.icon||"⭐"})):[];standardColors=savedColors&&typeof savedColors==="object"?savedColors as Record<string,string>:{};
   active=active.map(normalizeActiveCondition);
   render();await syncTokenBadge();
   OBR.scene.items.onChange(next=>{
@@ -172,7 +181,7 @@ async function init(){
    if(!displayWritePending||incomingDisplay===expectedDisplayValue)showOnToken=incomingDisplay;
    render();void syncTokenBadge();
   });
-  OBR.scene.onMetadataChange(next=>{const value=next[CUSTOM_CONDITIONS_KEY],colors=next[STANDARD_CONDITION_COLORS_KEY];custom=Array.isArray(value)?(value as PlayerCondition[]).map(c=>({...c,defaultColor:c.defaultColor||c.color,icon:"⭐"})):[];standardColors=colors&&typeof colors==="object"?colors as Record<string,string>:{};active=active.map(normalizeActiveCondition);render();void syncTokenBadge();});
+  OBR.scene.onMetadataChange(next=>{const value=next[CUSTOM_CONDITIONS_KEY],colors=next[STANDARD_CONDITION_COLORS_KEY];custom=Array.isArray(value)?(value as PlayerCondition[]).map(c=>({...c,defaultColor:c.defaultColor||c.color,icon:c.icon||"⭐"})):[];standardColors=colors&&typeof colors==="object"?colors as Record<string,string>:{};active=active.map(normalizeActiveCondition);render();void syncTokenBadge();});
  });
 }
 el<HTMLButtonElement>("close").addEventListener("click",()=>void OBR.modal.close(CONDITION_MODAL_ID));
