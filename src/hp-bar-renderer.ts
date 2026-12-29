@@ -37,7 +37,8 @@ function baseLabel(id: string, token: Item, x: number, y: number, zOffset = 20) 
     .visible(true)
     .disableHit(true)
     .disableAutoZIndex(true)
-    .disableAttachmentBehavior(["ROTATION", "SCALE"])
+    // Keep labels upright but let their dimensions follow the token's scale.
+    .disableAttachmentBehavior(["ROTATION"])
     .zIndex(token.zIndex + zOffset);
 }
 
@@ -50,7 +51,7 @@ function makeCircle(id: string, token: Item, x: number, y: number, size: number,
     .padding(0)
     .fontSize(1)
     .fillColor(color)
-    .fillOpacity(0)
+    .fillOpacity(1)
     .backgroundColor(color)
     .backgroundOpacity(OPACITY.indicator)
     .cornerRadius(999)
@@ -76,7 +77,7 @@ function makeBar(
     .padding(0)
     .fontSize(1)
     .fillColor(color)
-    .fillOpacity(0)
+    .fillOpacity(1)
     .backgroundColor(color)
     .backgroundOpacity(opacity)
     .cornerRadius(999)
