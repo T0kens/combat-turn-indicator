@@ -42,15 +42,19 @@ function baseLabel(id: string, token: Item, x: number, y: number, zOffset = 20) 
     .zIndex(token.zIndex + zOffset);
 }
 
-function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string): Label {
+function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string, value: string, scale: number): Label {
   return baseLabel(id, token, x, y, 21)
     .name("Combat Stat Indicator")
-    .plainText(" ")
+    .plainText(value)
     .width(size)
     .height(size)
     .padding(0)
-    .fontSize(1)
-    .fillColor(color)
+    .fontFamily("Inter")
+    .fontSize(Math.max(8 / scale, size * 0.48))
+    .fontWeight(850)
+    .textAlign("CENTER")
+    .textAlignVertical("MIDDLE")
+    .fillColor(COLORS.text)
     .fillOpacity(1)
     .backgroundColor(color)
     .backgroundOpacity(OPACITY.indicator)
@@ -84,7 +88,7 @@ function makeBar(
     .build();
 }
 
-function makeHpText(id: string, token: Item, x: number, y: number, width: number, height: number, text: string): Label {
+function makeHpText(id: string, token: Item, x: number, y: number, width: number, height: number, text: string, scale: number): Label {
   return baseLabel(id, token, x, y, 22)
     .name("Combat HP Value")
     .plainText(text)
@@ -92,7 +96,7 @@ function makeHpText(id: string, token: Item, x: number, y: number, width: number
     .height(height)
     .padding(0)
     .fontFamily("Inter")
-    .fontSize(Math.max(7, Math.min(10, width * 0.075)))
+    .fontSize(Math.max(7 / scale, Math.min(10 / scale, width * 0.075)))
     .fontWeight(850)
     .textAlign("CENTER")
     .textAlignVertical("MIDDLE")
@@ -121,6 +125,9 @@ function needsUpdate(old: Label, next: Label): boolean {
     || old.text.height !== next.text.height
     || old.text.style.fontSize !== next.text.style.fontSize
     || old.text.style.fillColor !== next.text.style.fillColor
+    || old.text.style.fontWeight !== next.text.style.fontWeight
+    || old.text.style.textAlign !== next.text.style.textAlign
+    || old.text.style.textAlignVertical !== next.text.style.textAlignVertical
     || old.text.style.fillOpacity !== next.text.style.fillOpacity
     || old.style.backgroundColor !== next.style.backgroundColor
     || old.style.backgroundOpacity !== next.style.backgroundOpacity
@@ -128,7 +135,8 @@ function needsUpdate(old: Label, next: Label): boolean {
 }
 
 async function renderHpBars(): Promise<void> {
-  const [metadata, role] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole()]);
+  const [metadata, role, viewportScale] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole(), OBR.viewport.getScale()]);
+  const scale = Math.max(viewportScale, 0.01);
   let percentages: Record<string, unknown> = {};
   let gmStats: Record<string, CombatStats> = {};
 
@@ -200,9 +208,9 @@ async function renderHpBars(): Promise<void> {
     let barHeight = 0;
     let barY = 0;
     if (hasHp && hpPercent !== undefined || (role === "GM" && exactStats?.hp)) {
-      barWidth = Math.max(1, Math.min(bounds.width * 0.78, 120));
-      barHeight = Math.max(8, Math.min(12, bounds.height * 0.12));
-      const bottomInset = Math.max(2, bounds.height * 0.035);
+      barWidth = Math.max(1, Math.min(bounds.width * 0.78, 120 / scale));
+      barHeight = Math.max(8 / scale, Math.min(12 / scale, bounds.height * 0.12));
+      const bottomInset = Math.max(2 / scale, bounds.height * 0.035);
       barY = bounds.max.y - bottomInset - barHeight / 2;
 
       const trackId = displayId(tokenId, "hp-track");
@@ -228,7 +236,8 @@ async function renderHpBars(): Promise<void> {
         wanted.add(textId);
         schedule(makeHpText(
           textId, token, bounds.center.x, barY, barWidth, barHeight,
-          `${exactStats.hp.current} / ${exactStats.hp.maximum}`
+          `${exactStats.hp.current} / ${exactStats.hp.maximum}`,
+          scale
         ));
       }
     }
@@ -239,12 +248,12 @@ async function renderHpBars(): Promise<void> {
     if (hasTemp) indicators.push({ key: "temp", color: COLORS.temp });
 
     if (indicators.length) {
-      const size = Math.max(18, Math.min(29, Math.min(bounds.width, bounds.height) * 0.29));
-      const gap = Math.max(3, size * 0.16);
-      const rightInset = Math.max(3, bounds.width * 0.04);
+      const size = Math.max(18 / scale, Math.min(29 / scale, Math.min(bounds.width, bounds.height) * 0.29));
+      const gap = Math.max(3 / scale, size * 0.16);
+      const rightInset = Math.max(3 / scale, bounds.width * 0.04);
       const groupWidth = indicators.length * size + (indicators.length - 1) * gap;
       const firstCenterX = bounds.max.x - rightInset - groupWidth + size / 2;
-      const circleGapAboveBar = Math.max(3, size * 0.14);
+      const circleGapAboveBar = Math.max(3 / scale, size * 0.14);
       const circleY = hasHp
         ? barY - barHeight / 2 - circleGapAboveBar - size / 2
         : bounds.max.y - Math.max(3, bounds.height * 0.04) - size / 2;
@@ -257,7 +266,9 @@ async function renderHpBars(): Promise<void> {
           firstCenterX + index * (size + gap),
           circleY,
           size,
-          indicator.color
+          indicator.color,
+          indicator.key === "ac" ? String(exactStats?.ac ?? "") : String(exactStats?.hp?.temporary ?? ""),
+          scale
         ));
       });
     }
@@ -285,4 +296,21 @@ export function syncPlayerHpBars(): Promise<void> {
     console.warn("Could not synchronize combat stat bubbles", error);
   });
   return queue;
+}
+
+let lastViewportScale: number | null = null;
+let viewportScaleTimer: ReturnType<typeof setInterval> | undefined;
+
+/** Owlbear SDK does not expose a viewport-change subscription, so cheaply detect zoom changes. */
+export function startCombatStatViewportSync(): void {
+  if (viewportScaleTimer) return;
+  void OBR.viewport.getScale().then(scale => { lastViewportScale = scale; });
+  viewportScaleTimer = setInterval(() => {
+    void OBR.viewport.getScale().then(scale => {
+      if (lastViewportScale === null || Math.abs(scale - lastViewportScale) > 0.001) {
+        lastViewportScale = scale;
+        void syncPlayerHpBars();
+      }
+    }).catch(error => console.warn("Could not check viewport scale", error));
+  }, 300);
 }
