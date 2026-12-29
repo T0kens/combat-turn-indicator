@@ -47,7 +47,10 @@ export async function prepareTurnOverlay() {
   opening = OBR.modal.open({
     id: OVERLAY_MODAL_ID,
     url: overlayUrl(),
-    fullScreen: true,
+    // Keep the iframe tightly bounded. A full-screen modal can intercept the entire scene
+    // if the host does not apply disablePointerEvents as expected.
+    width: 560,
+    height: 100,
     hideBackdrop: true,
     hidePaper: true,
     disablePointerEvents: true,
