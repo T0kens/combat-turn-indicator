@@ -68,8 +68,8 @@ export async function registerContextMenu(): Promise<void> {
       await OBR.modal.open({
         id: CONDITION_MODAL_ID,
         url: `${assetUrl("conditions.html")}?itemId=${encodeURIComponent(item.id)}`,
-        width: 440,
-        height: 620
+        width: 540,
+        height: 720
       });
     }
   });
