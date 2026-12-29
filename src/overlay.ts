@@ -22,23 +22,38 @@ function renderConditions(value:unknown){
  }
  conditions.classList.remove("is-hidden");
 }
+
+let refreshVersion=0;
 async function refresh(meta?:Record<string,unknown>){
+ const version=++refreshVersion;
  const m=meta??await OBR.scene.getMetadata();
  const turn=m[TURN_METADATA_KEY];
  if(!isActiveTurn(turn)){root.classList.add("is-hidden");return;}
- const items=await OBR.scene.items.getItems([turn.tokenId]);
- const token=items[0];
- name.textContent=getTokenDisplayName(token,turn.name||"Unknown Character");
+
+ // Paint immediately from shared turn metadata; enrich with live token data
+ // after the overlay is already visible.
+ name.textContent=turn.name||"Unknown Character";
  if(turn.imageUrl){image.src=turn.imageUrl;image.classList.remove("is-hidden");}
  else{image.removeAttribute("src");image.classList.add("is-hidden");}
- renderConditions(token?.metadata?.[CONDITIONS_KEY]);
+ renderConditions([]);
  root.classList.remove("is-hidden");
+
+ const items=await OBR.scene.items.getItems([turn.tokenId]);
+ if(version!==refreshVersion)return;
+ const token=items[0];
+ if(token){
+  name.textContent=getTokenDisplayName(token,turn.name||"Unknown Character");
+  renderConditions(token.metadata?.[CONDITIONS_KEY]);
+ }
 }
+
 OBR.onReady(async()=>{
  await refresh(await OBR.scene.getMetadata());
  OBR.scene.onMetadataChange(meta=>void refresh(meta));
  OBR.scene.items.onChange(items=>{
+  const current=refreshVersion;
   void OBR.scene.getMetadata().then(meta=>{
+   if(current!==refreshVersion)return;
    const turn=meta[TURN_METADATA_KEY];
    if(isActiveTurn(turn)){
     const item=items.find(candidate=>candidate.id===turn.tokenId);

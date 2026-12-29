@@ -1,4 +1,4 @@
-# Combat Turn Indicator — prototype 0.3.9
+# Combat Turn Indicator — prototype 0.4.0
 
 ## Features
 - Adds **Your Turn** and **End Turn** to the Character context menu.
@@ -41,5 +41,5 @@ The build output is written to `dist/`. GitHub Actions automatically publishes t
 - The condition manager opens from the selected Character's context menu.
 - Token badges are controlled independently for each Character using the “Show Conditions on Token” switch. Hiding a badge does not delete its conditions.
 - The turn banner reads the active conditions from the current Character item.
-- The Active Turn corner marker is one transparent SVG image attachment created by the player who starts the turn and stored on the Character token. Older multi-piece marker attachments are cleaned up when the marker is next synchronized.
+- The Active Turn corner marker is one transparent SVG image attachment created by the player who starts the turn and stored on the Character token. Marker synchronization checks only the selected token's attachments to avoid scanning the full scene.
 - Replace the example namespace in `src/constants.ts` with a namespace you control before publishing.

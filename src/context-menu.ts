@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { CONTEXT_MENU_ID, ITEM_ACTIVE_KEY, TURN_METADATA_KEY, CONDITION_MODAL_ID } from "./constants";
+import { CONTEXT_MENU_ID, ITEM_ACTIVE_KEY, CONDITION_MODAL_ID } from "./constants";
 import { activateTurn, endTurn } from "./turn-state";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
@@ -40,9 +40,9 @@ export async function registerContextMenu(): Promise<void> {
       const item = context.items[0];
       if (item.layer !== "CHARACTER") return;
 
-      const metadata = await OBR.scene.getMetadata();
-      const active = metadata[TURN_METADATA_KEY] as { tokenId?: string } | null;
-      if (active?.tokenId === item.id) await endTurn(item.id);
+      // The context menu already exposes the action from this item's active flag.
+      // Avoid an extra scene metadata round-trip before starting the turn.
+      if (item.metadata?.[ITEM_ACTIVE_KEY] === true) await endTurn(item.id);
       else await activateTurn(item);
     }
   });

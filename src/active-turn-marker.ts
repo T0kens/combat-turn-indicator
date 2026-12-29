@@ -7,14 +7,12 @@ const markerPrefix = "active-turn-corner-";
 const markerId = (tokenId: string) => `${markerPrefix}${tokenId}`;
 
 async function getMarkers(tokenId: string): Promise<Item[]> {
-  // Search the complete scene, not only the attachment API. This also finds
-  // legacy marker pieces that older builds may leave behind.
-  const sceneItems = await OBR.scene.items.getItems();
-  return sceneItems.filter(
+  // Fetch only this token's attachments instead of scanning every scene item.
+  const attachments = await OBR.scene.items.getItemAttachments([tokenId]);
+  return attachments.filter(
     (item) =>
-      (item as Item & { attachedTo?: string }).attachedTo === tokenId &&
-      (item.metadata?.[ACTIVE_TURN_MARKER_KEY] === true ||
-        item.id.startsWith(markerPrefix)),
+      item.metadata?.[ACTIVE_TURN_MARKER_KEY] === true ||
+      item.id.startsWith(markerPrefix),
   );
 }
 
@@ -34,14 +32,12 @@ async function removeMarker(tokenId: string) {
  * This keeps the marker to a single scene attachment instead of many shapes.
  */
 async function drawMarker(tokenId: string) {
-  const [items, bounds] = await Promise.all([
+  const [items, existing] = await Promise.all([
     OBR.scene.items.getItems([tokenId]),
-    OBR.scene.items.getItemBounds([tokenId]),
+    getMarkers(tokenId),
   ]);
   const token = items[0];
   if (!token) return;
-
-  const existing = await getMarkers(tokenId);
   const primary = existing.find((item) => item.id === markerId(tokenId)) as Image | undefined;
 
   // Calculate the token's unscaled image dimensions. The attachment should
@@ -55,12 +51,19 @@ async function drawMarker(tokenId: string) {
     typeof imageWidth === "number" && imageWidth > 0 &&
     typeof imageHeight === "number" && imageHeight > 0;
 
+  // Most Owlbear character tokens have image dimensions, so avoid the
+  // additional bounds request on the normal path.
+  const bounds = hasImageDimensions
+    ? undefined
+    : await OBR.scene.items.getItemBounds([tokenId]);
+  if (!hasImageDimensions && !bounds) return;
+
   const baseWidth = hasImageDimensions
     ? imageWidth! / dpi!
-    : bounds.width / Math.max(Math.abs(token.scale.x), 0.0001);
+    : bounds!.width / Math.max(Math.abs(token.scale.x), 0.0001);
   const baseHeight = hasImageDimensions
     ? imageHeight! / dpi!
-    : bounds.height / Math.max(Math.abs(token.scale.y), 0.0001);
+    : bounds!.height / Math.max(Math.abs(token.scale.y), 0.0001);
   const maxDimension = Math.max(baseWidth, baseHeight);
   if (!maxDimension) return;
 
