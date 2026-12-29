@@ -1,8 +1,10 @@
-# Combat Turn Indicator — prototype 0.3.2
+# Combat Turn Indicator — prototype 0.3.3
 
 ## Features
 - Adds **Your Turn** and **End Turn** to the Character context menu.
 - Stores the active turn in shared Scene Metadata and displays a full-screen turn banner on every connected player's browser.
+- Adds a shared **Active Turn** marker to the active Character token using eight minimal cyan-blue corner segments with a tight fit.
+- Removes the previous token's Active Turn marker when the turn changes or ends.
 - Reads the turn banner character name from the editable text label on the Owlbear token; falls back to the token item name when the label is blank.
 - Updates the turn banner on every connected player's browser when the token label is edited.
 - Adds **Manage Conditions** to a Character's context menu.
@@ -39,4 +41,5 @@ The build output is written to `dist/`. GitHub Actions automatically publishes t
 - The condition manager opens from the selected Character's context menu.
 - Token badges are controlled independently for each Character using the “Show Conditions on Token” switch. Hiding a badge does not delete its conditions.
 - The turn banner reads the active conditions from the current Character item.
+- The Active Turn corner marker is created by the player who starts the turn and is stored as attachments to the Character token.
 - Replace the example namespace in `src/constants.ts` with a namespace you control before publishing.

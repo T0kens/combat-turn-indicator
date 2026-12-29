@@ -7,6 +7,7 @@ export const CONDITIONS_KEY="com.example.combat-turn-indicator/conditions";
 export const CUSTOM_CONDITIONS_KEY="com.example.combat-turn-indicator/custom-conditions";
 export const CONDITION_DISPLAY_KEY="com.example.combat-turn-indicator/show-condition-badges";
 export const CONDITION_BADGE_KEY="com.example.combat-turn-indicator/condition-badge";
+export const ACTIVE_TURN_MARKER_KEY="com.example.combat-turn-indicator/active-turn-marker";
 export interface ActiveTurn {tokenId:string;name:string;imageUrl:string;ownerId:string;active:true;updatedAt:number;updatedBy:string;}
 export interface PlayerCondition {id:string;name:string;color:string;icon:string;custom?:boolean;}
 export function isActiveTurn(v:unknown):v is ActiveTurn {return !!v && typeof v==="object" && (v as ActiveTurn).active===true && typeof (v as ActiveTurn).tokenId==="string";}
