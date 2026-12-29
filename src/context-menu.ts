@@ -5,13 +5,30 @@ import { activateTurn, endTurn } from "./turn-state";
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
 
 export async function registerContextMenu(): Promise<void> {
-  // Remove the temporary prototype menu left by earlier extension versions.
-  // A missing/stale menu must never prevent the main extension from starting.
-  try {
-    await OBR.contextMenu.remove(`${CONTEXT_MENU_ID}/worldspace-prototype`);
-  } catch (error) {
-    console.warn("Could not remove the old Token-Scaled Stats test menu", error);
+  // Context-menu registrations can outlive a background reload. Remove every
+  // menu owned by this extension before recreating it, otherwise a duplicate
+  // ID can reject registration and prevent all later menus (including Stage 4).
+  const menuIds = [
+    CONTEXT_MENU_ID,
+    `${CONTEXT_MENU_ID}/manage-conditions`,
+    `${CONTEXT_MENU_ID}/manage-combat-stats`,
+    `${CONTEXT_MENU_ID}/hp-display-prototype`,
+    `${CONTEXT_MENU_ID}/hp-attachment-diagnostic`,
+    `${CONTEXT_MENU_ID}/hp-horizontal-attachment-diagnostic`,
+    `${CONTEXT_MENU_ID}/hp-layout-prototype`,
+    `${CONTEXT_MENU_ID}/remove-hp-display-prototype`,
+    `${CONTEXT_MENU_ID}/worldspace-prototype`
+  ];
+  for (const id of menuIds) {
+    try {
+      await OBR.contextMenu.remove(id);
+    } catch (error) {
+      // A menu that does not exist yet is expected on first installation.
+      console.debug("Context menu cleanup skipped", id, error);
+    }
   }
+
+  console.info("Registering Combat Turn Indicator context menus", menuIds);
   await OBR.contextMenu.create({
     id: CONTEXT_MENU_ID,
     icons: [
