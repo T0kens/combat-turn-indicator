@@ -185,6 +185,103 @@ export async function showHpAttachmentDiagnostic(token: Item): Promise<void> {
   }
 }
 
+/**
+ * Diagnostic stage 3:
+ * Keep native attachment for position and scale, but disable inherited rotation.
+ * This verifies the horizontal-display requirement without changing the real renderer.
+ */
+export async function showHpHorizontalAttachmentDiagnostic(token: Item): Promise<void> {
+  if (token.layer !== "CHARACTER") {
+    OBR.notification.show("Select exactly one character token.", "WARNING");
+    return;
+  }
+
+  const bounds = await OBR.scene.items.getItemBounds([token.id]);
+  if (
+    !Number.isFinite(bounds.width) ||
+    !Number.isFinite(bounds.height) ||
+    bounds.width <= 0 ||
+    bounds.height <= 0 ||
+    !Number.isFinite(token.position.x) ||
+    !Number.isFinite(token.position.y)
+  ) {
+    OBR.notification.show("Stage 3 failed: invalid token geometry.", "WARNING");
+    return;
+  }
+
+  await removeDiagnosticsForToken(token.id);
+
+  const id = `${PREFIX}horizontal-attachment-${token.id}`;
+  const marker: Shape = buildShape()
+    .id(id)
+    .name("HP Horizontal Attachment Diagnostic Marker")
+    .position({ x: token.position.x, y: token.position.y })
+    .rotation(0)
+    .attachedTo(token.id)
+    .disableAttachmentBehavior(["ROTATION"])
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .zIndex(token.zIndex + 1000)
+    .width(Math.max(24, Math.min(80, bounds.width * 0.35)))
+    .height(Math.max(16, Math.min(40, bounds.height * 0.35)))
+    .shapeType("RECTANGLE")
+    .fillColor("#00d5ff")
+    .fillOpacity(0.9)
+    .strokeColor("#ffffff")
+    .strokeOpacity(1)
+    .strokeWidth(4)
+    .build();
+
+  try {
+    await OBR.scene.local.addItems([marker]);
+    const added = await OBR.scene.local.getItems([id]);
+    const confirmed = added.find(item => item.id === id);
+    if (!confirmed) {
+      OBR.notification.show(
+        "Stage 3: marker was not readable after addItems. Check the extension console.",
+        "WARNING"
+      );
+      console.error("HP horizontal attachment stage 3: item not readable after addItems", {
+        id, tokenId: token.id, tokenPosition: token.position, bounds
+      });
+      return;
+    }
+
+    const attachmentVerified = confirmed.attachedTo === token.id;
+    const rotationDisabled = (confirmed.disableAttachmentBehavior ?? []).includes("ROTATION");
+    console.info("HP horizontal attachment stage 3 marker confirmed", {
+      id: confirmed.id,
+      type: confirmed.type,
+      layer: confirmed.layer,
+      position: confirmed.position,
+      rotation: confirmed.rotation,
+      scale: confirmed.scale,
+      requestedAttachedTo: token.id,
+      actualAttachedTo: confirmed.attachedTo,
+      attachmentVerified,
+      disableAttachmentBehavior: confirmed.disableAttachmentBehavior ?? [],
+      rotationDisabled
+    });
+
+    const passed = attachmentVerified && rotationDisabled;
+    OBR.notification.show(
+      passed
+        ? "Stage 3 marker added: POSITION and SCALE remain attached; ROTATION is disabled. Test it in the scene."
+        : "Stage 3 warning: attachment or rotation setting did not match the request.",
+      passed ? "SUCCESS" : "WARNING"
+    );
+  } catch (error) {
+    console.error("HP horizontal attachment stage 3 failed", error);
+    OBR.notification.show(
+      "Stage 3 failed while adding the horizontal attachment marker. Check the extension console.",
+      "WARNING"
+    );
+  }
+}
+
 export async function removeHpDisplayPrototype(token: Item): Promise<void> {
   const localItems = await OBR.scene.local.getItems();
   const ids = localItems

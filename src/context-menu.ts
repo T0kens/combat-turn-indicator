@@ -111,6 +111,21 @@ export async function registerContextMenu(): Promise<void> {
     }
   });
 
+  // Stage 3: keep position and scale attachment, but disable inherited rotation.
+  await OBR.contextMenu.create({
+    id: `${CONTEXT_MENU_ID}/hp-horizontal-attachment-diagnostic`,
+    icons: [{
+      icon: assetUrl("icons/combat-stats.svg"),
+      label: "Test HP Horizontal Attachment (Stage 3)",
+      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
+    }],
+    async onClick(context) {
+      if (context.items.length !== 1) return;
+      const { showHpHorizontalAttachmentDiagnostic } = await import("./hp-display-prototype");
+      await showHpHorizontalAttachmentDiagnostic(context.items[0]);
+    }
+  });
+
   await OBR.contextMenu.create({
     id: `${CONTEXT_MENU_ID}/remove-hp-display-prototype`,
     icons: [{
