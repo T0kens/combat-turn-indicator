@@ -7,7 +7,6 @@ const markerPrefix = "active-turn-corner-";
 const markerId = (tokenId: string) => `${markerPrefix}${tokenId}`;
 
 async function getMarkers(tokenId: string): Promise<Item[]> {
-  // Fetch only this token's attachments instead of scanning every scene item.
   const attachments = await OBR.scene.items.getItemAttachments([tokenId]);
   return attachments.filter(
     (item) =>
@@ -27,21 +26,13 @@ async function removeMarker(tokenId: string) {
   }
 }
 
-/**
- * One transparent SVG image contains all four rounded corner brackets.
- * This keeps the marker to a single scene attachment instead of many shapes.
- */
 async function drawMarker(tokenId: string) {
-  const [items, existing] = await Promise.all([
-    OBR.scene.items.getItems([tokenId]),
-    getMarkers(tokenId),
-  ]);
-  const token = items[0];
+  // One scene query retrieves both the token and its deterministic marker ID.
+  const items = await OBR.scene.items.getItems([tokenId, markerId(tokenId)]);
+  const token = items.find((item) => item.id === tokenId);
   if (!token) return;
-  const primary = existing.find((item) => item.id === markerId(tokenId)) as Image | undefined;
+  const primary = items.find((item) => item.id === markerId(tokenId)) as Image | undefined;
 
-  // Calculate the token's unscaled image dimensions. The attachment should
-  // inherit the parent's SCALE so it continues matching if the token is resized.
   const tokenImage = token as Partial<Image>;
   const dpi = tokenImage.grid?.dpi;
   const imageWidth = tokenImage.image?.width;
@@ -51,8 +42,6 @@ async function drawMarker(tokenId: string) {
     typeof imageWidth === "number" && imageWidth > 0 &&
     typeof imageHeight === "number" && imageHeight > 0;
 
-  // Most Owlbear character tokens have image dimensions, so avoid the
-  // additional bounds request on the normal path.
   const bounds = hasImageDimensions
     ? undefined
     : await OBR.scene.items.getItemBounds([tokenId]);
@@ -78,7 +67,6 @@ async function drawMarker(tokenId: string) {
     lastModifiedUserId: OBR.player.id,
     zIndex: token.zIndex + 10,
     disableAutoZIndex: true,
-    // Zero offset from the parent keeps the marker centered as the token moves.
     position: token.position,
     rotation: 0,
     scale: {
@@ -96,8 +84,6 @@ async function drawMarker(tokenId: string) {
       mime: "image/svg+xml",
     },
     grid: {
-      // The image origin must be its center to align with token.position.
-      // A zero offset anchors the SVG's top-left corner at the token center.
       offset: {x: 500, y: 500},
       dpi: 1000 / maxDimension,
     },
@@ -133,33 +119,44 @@ async function drawMarker(tokenId: string) {
     await OBR.scene.items.addItems([marker]);
   }
 
-  // Clean up the previous multi-piece implementation and leave exactly one item.
-  const obsolete = existing.filter((item) => item.id !== marker.id);
-  if (obsolete.length) {
-    await OBR.scene.items.deleteItems(obsolete.map((item) => item.id));
-  }
+  // Legacy marker cleanup is deliberately non-blocking; the new frame is
+  // already on the token before this compatibility sweep runs.
+  void getMarkers(tokenId).then(obsolete =>
+    OBR.scene.items.deleteItems(obsolete.filter(item=>item.id!==marker.id).map(item=>item.id))
+  ).catch(error=>console.warn("Could not clean legacy Active Turn markers",error));
 }
 
-let syncQueue: Promise<void> = Promise.resolve();
+const pendingDraws = new Map<string, Promise<void>>();
+const completedDraws = new Set<string>();
+function drawMarkerOnce(turn:ActiveTurn):Promise<void>{
+  const key=`${turn.tokenId}:${turn.updatedAt}`;
+  if(completedDraws.has(key))return Promise.resolve();
+  const pending=pendingDraws.get(key);
+  if(pending)return pending;
+  const task=drawMarker(turn.tokenId).then(()=>{
+    completedDraws.add(key);
+  }).finally(()=>pendingDraws.delete(key));
+  pendingDraws.set(key,task);
+  return task;
+}
 
-/** Only the player who starts the turn creates the shared marker. */
+/** Only the turn initiator mutates shared marker items; drawing is deduplicated. */
 export function syncActiveTurnMarker(
   previous: ActiveTurn | null,
   next: ActiveTurn | null,
 ): Promise<void> {
-  const sync = async () => {
-    if (
-      previous?.tokenId &&
-      (!next ||
-        previous.tokenId !== next.tokenId ||
-        previous.updatedBy !== next.updatedBy)
-    ) {
-      await removeMarker(previous.tokenId);
-    }
-    if (!next || next.updatedBy !== OBR.player.id) return;
-    await drawMarker(next.tokenId);
-  };
+  // The new-turn owner creates the next marker. On End Turn, any connected
+  // client may remove the old marker so ending a turn from another player's
+  // device cannot leave the frame behind.
+  const isInitiator=next
+    ? next.updatedBy===OBR.player.id
+    : true;
+  if(!isInitiator)return Promise.resolve();
 
-  syncQueue = syncQueue.then(sync, sync);
-  return syncQueue;
+  const tasks:Promise<unknown>[]=[];
+  if(previous?.tokenId&&(!next||previous.tokenId!==next.tokenId||previous.updatedBy!==next.updatedBy)){
+    tasks.push(removeMarker(previous.tokenId));
+  }
+  if(next)tasks.push(drawMarkerOnce(next));
+  return Promise.all(tasks).then(()=>undefined);
 }

@@ -7,6 +7,10 @@ const root=document.querySelector<HTMLElement>("#turn-overlay")!;
 const image=document.querySelector<HTMLImageElement>("#character-image")!;
 const name=document.querySelector<HTMLElement>("#character-name")!;
 const conditions=document.querySelector<HTMLElement>("#turn-conditions")!;
+const params=new URLSearchParams(window.location.search);
+const initialTokenId=params.get("tokenId");
+const initialName=params.get("name");
+const initialImage=params.get("imageUrl");
 
 function renderConditions(value:unknown){
  const list=Array.isArray(value)?value as PlayerCondition[]:[];
@@ -23,45 +27,58 @@ function renderConditions(value:unknown){
  conditions.classList.remove("is-hidden");
 }
 
+function paintSnapshot(displayName:string, imageUrl:string|null){
+ name.textContent=displayName||"Unknown Character";
+ if(imageUrl){image.src=imageUrl;image.classList.remove("is-hidden");}
+ else{image.removeAttribute("src");image.classList.add("is-hidden");}
+ root.classList.remove("is-hidden");
+}
+
+// Show the card immediately from the URL; do not wait for Owlbear metadata.
+if(initialTokenId)paintSnapshot(initialName||"Unknown Character",initialImage);
+
 let refreshVersion=0;
+let currentTokenId=initialTokenId;
+let currentFallback=initialName||"Unknown Character";
 async function refresh(meta?:Record<string,unknown>){
  const version=++refreshVersion;
  const m=meta??await OBR.scene.getMetadata();
  const turn=m[TURN_METADATA_KEY];
- if(!isActiveTurn(turn)){root.classList.add("is-hidden");return;}
-
- // Paint immediately from shared turn metadata; enrich with live token data
- // after the overlay is already visible.
- name.textContent=turn.name||"Unknown Character";
- if(turn.imageUrl){image.src=turn.imageUrl;image.classList.remove("is-hidden");}
- else{image.removeAttribute("src");image.classList.add("is-hidden");}
- renderConditions([]);
- root.classList.remove("is-hidden");
-
- const items=await OBR.scene.items.getItems([turn.tokenId]);
- if(version!==refreshVersion)return;
- const token=items[0];
- if(token){
-  name.textContent=getTokenDisplayName(token,turn.name||"Unknown Character");
-  renderConditions(token.metadata?.[CONDITIONS_KEY]);
+ if(!isActiveTurn(turn)){
+  if(!initialTokenId)root.classList.add("is-hidden");
+  return;
  }
+ currentTokenId=turn.tokenId;
+ currentFallback=turn.name||"Unknown Character";
+ paintSnapshot(currentFallback,turn.imageUrl||null);
+ void refreshToken(currentTokenId,currentFallback,version);
 }
 
-OBR.onReady(async()=>{
- await refresh(await OBR.scene.getMetadata());
+async function refreshToken(tokenId:string,fallback:string,version:number){
+ try{
+  const items=await OBR.scene.items.getItems([tokenId]);
+  if(version!==refreshVersion)return;
+  const token=items[0];
+  if(token){
+   name.textContent=getTokenDisplayName(token,fallback);
+   renderConditions(token.metadata?.[CONDITIONS_KEY]);
+  }
+ }catch(error){console.warn("Could not refresh Your Turn card",error);}
+}
+
+OBR.onReady(()=>{
+ // Register listeners first. A slow initial metadata read must not delay the card.
  OBR.scene.onMetadataChange(meta=>void refresh(meta));
  OBR.scene.items.onChange(items=>{
   const current=refreshVersion;
-  void OBR.scene.getMetadata().then(meta=>{
-   if(current!==refreshVersion)return;
-   const turn=meta[TURN_METADATA_KEY];
-   if(isActiveTurn(turn)){
-    const item=items.find(candidate=>candidate.id===turn.tokenId);
-    if(item){
-     name.textContent=getTokenDisplayName(item,turn.name||"Unknown Character");
-     renderConditions(item.metadata?.[CONDITIONS_KEY]);
-    }
-   }
-  });
+  const tokenId=currentTokenId;
+  if(!tokenId)return;
+  const item=items.find(candidate=>candidate.id===tokenId);
+  if(item&&current===refreshVersion){
+   name.textContent=getTokenDisplayName(item,currentFallback);
+   renderConditions(item.metadata?.[CONDITIONS_KEY]);
+  }
  });
+ if(!initialTokenId)void refresh();
+ else void refreshToken(initialTokenId,initialName||"Unknown Character",++refreshVersion);
 });

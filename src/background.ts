@@ -1,29 +1,38 @@
 import OBR from "@owlbear-rodeo/sdk";
-import {OVERLAY_MODAL_ID,TURN_METADATA_KEY,isActiveTurn,type ActiveTurn} from "./constants";
+import {TURN_METADATA_KEY,isActiveTurn,type ActiveTurn,ITEM_ACTIVE_KEY} from "./constants";
 import {registerContextMenu} from "./context-menu";
 import {clearTurnIfTokenWasDeleted} from "./turn-state";
 import {syncActiveTurnMarker} from "./active-turn-marker";
+import {openTurnOverlay,closeTurnOverlay,resetTurnOverlayState} from "./turn-overlay";
 
-let overlayOpen=false;
 let offMeta:(()=>void)|undefined;
 let offItems:(()=>void)|undefined;
 let activeTurn:ActiveTurn|null=null;
 
 async function syncOverlay(meta?:Record<string,unknown>){
  const m=meta??await OBR.scene.getMetadata();
- if(isActiveTurn(m[TURN_METADATA_KEY])){
-  if(!overlayOpen){
-   await OBR.modal.open({id:OVERLAY_MODAL_ID,url:new URL("overlay.html",window.location.href).toString(),fullScreen:true,hideBackdrop:true,hidePaper:true,disablePointerEvents:true});
-   overlayOpen=true;
+ const turn=m[TURN_METADATA_KEY];
+ if(isActiveTurn(turn))await openTurnOverlay(turn);
+ else await closeTurnOverlay();
+}
+
+async function syncTokenFlags(previous:ActiveTurn|null,next:ActiveTurn|null){
+ if(!next||next.updatedBy!==OBR.player.id)return;
+ const ids=[...new Set([previous?.tokenId,next.tokenId].filter((id):id is string=>!!id))];
+ void OBR.scene.items.updateItems(ids,drafts=>{
+  for(const draft of drafts){
+   draft.metadata??={};
+   if(draft.id===next.tokenId)draft.metadata[ITEM_ACTIVE_KEY]=true;
+   else delete draft.metadata[ITEM_ACTIVE_KEY];
   }
- }else if(overlayOpen){await OBR.modal.close(OVERLAY_MODAL_ID);overlayOpen=false;}
+ }).catch(error=>console.warn("Could not synchronize turn token flags",error));
 }
 
 async function sceneReady(ready:boolean){
  offMeta?.();offItems?.();offMeta=undefined;offItems=undefined;
  if(!ready){
   activeTurn=null;
-  if(overlayOpen){await OBR.modal.close(OVERLAY_MODAL_ID);overlayOpen=false;}
+  resetTurnOverlayState();
   return;
  }
  const meta=await OBR.scene.getMetadata();
@@ -34,7 +43,10 @@ async function sceneReady(ready:boolean){
   const nextTurn=isActiveTurn(next[TURN_METADATA_KEY])?next[TURN_METADATA_KEY] as ActiveTurn:null;
   const previousTurn=activeTurn;
   activeTurn=nextTurn;
+  // The initiating client starts the new marker optimistically. The shared
+  // metadata event also removes the previous marker; duplicate draws are deduped.
   void syncActiveTurnMarker(previousTurn,nextTurn);
+  void syncTokenFlags(previousTurn,nextTurn);
   void syncOverlay(next);
  });
  offItems=OBR.scene.items.onChange(items=>void clearTurnIfTokenWasDeleted(items));

@@ -2,6 +2,8 @@ import OBR from "@owlbear-rodeo/sdk";
 import type {Item} from "@owlbear-rodeo/sdk";
 import {ITEM_ACTIVE_KEY,TURN_METADATA_KEY,type ActiveTurn,isActiveTurn} from "./constants";
 import {getTokenDisplayName} from "./token-name";
+import {openTurnOverlay,closeTurnOverlay} from "./turn-overlay";
+import {syncActiveTurnMarker} from "./active-turn-marker";
 
 export async function readActiveTurn():Promise<ActiveTurn|null>{
   const m=await OBR.scene.getMetadata();
@@ -9,21 +11,7 @@ export async function readActiveTurn():Promise<ActiveTurn|null>{
   return isActiveTurn(v)?v:null;
 }
 
-// Update both token flags in one SDK request instead of two sequential requests.
-async function markTurnTokens(previousId:string|undefined,nextId:string,active:boolean){
-  const ids=[...new Set([previousId,nextId].filter((id):id is string=>!!id))];
-  await OBR.scene.items.updateItems(ids,drafts=>{
-    for(const draft of drafts){
-      draft.metadata??={};
-      if(active&&draft.id===nextId)draft.metadata[ITEM_ACTIVE_KEY]=true;
-      else delete draft.metadata[ITEM_ACTIVE_KEY];
-    }
-  });
-}
-
 export async function activateTurn(item:Item){
-  const old=await readActiveTurn();
-  await markTurnTokens(old?.tokenId,item.id,true);
   const turn:ActiveTurn={
     tokenId:item.id,
     name:getTokenDisplayName(item),
@@ -33,21 +21,27 @@ export async function activateTurn(item:Item){
     updatedAt:Date.now(),
     updatedBy:OBR.player.id
   };
-  // The background metadata listener handles marker synchronization. Do not
-  // run it again here; that previously duplicated marker work on the host.
+
+  // Optimistic local feedback: start visual work before any shared-scene request.
+  void openTurnOverlay(turn);
+  void syncActiveTurnMarker(null,turn);
+
+  // Publish the turn immediately. Token flags are synchronized asynchronously
+  // by the background listener so they cannot delay the visual response.
   await OBR.scene.setMetadata({[TURN_METADATA_KEY]:turn});
 }
 
 export async function endTurn(id:string){
-  const current=await readActiveTurn();
-  if(!current||current.tokenId!==id)return;
-  await OBR.scene.items.updateItems([id],drafts=>{
+  // The context-menu filter already ensures this is the active token.
+  // Close the local card immediately; publish the shared state in parallel.
+  void closeTurnOverlay();
+  await OBR.scene.setMetadata({[TURN_METADATA_KEY]:null});
+  void OBR.scene.items.updateItems([id],drafts=>{
     for(const draft of drafts){
       draft.metadata??={};
       delete draft.metadata[ITEM_ACTIVE_KEY];
     }
   }).catch(()=>undefined);
-  await OBR.scene.setMetadata({[TURN_METADATA_KEY]:null});
 }
 
 export async function clearTurnIfTokenWasDeleted(items:Item[]){
