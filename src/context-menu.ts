@@ -1,6 +1,7 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { CONTEXT_MENU_ID, ITEM_ACTIVE_KEY, CONDITION_MODAL_ID } from "./constants";
 import { activateTurn, endTurn } from "./turn-state";
+import { toggleWorldSpacePrototype } from "./worldspace-prototype";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
 
@@ -57,6 +58,19 @@ export async function registerContextMenu(): Promise<void> {
         width: 540,
         height: 720
       });
+    }
+  });
+
+  await OBR.contextMenu.create({
+    id: `${CONTEXT_MENU_ID}/worldspace-prototype`,
+    icons: [{
+      icon: assetUrl("icons/combat-stats.svg"),
+      label: "Test Token-Scaled Stats",
+      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
+    }],
+    async onClick(context) {
+      if (context.items.length !== 1) return;
+      await toggleWorldSpacePrototype(context.items[0]);
     }
   });
 
