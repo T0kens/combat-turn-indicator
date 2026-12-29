@@ -80,4 +80,19 @@ export async function registerContextMenu(): Promise<void> {
       height: 260
     }
   });
+
+  // Isolated HP display prototype: manual context-menu action only.
+  await OBR.contextMenu.create({
+    id: `${CONTEXT_MENU_ID}/hp-display-prototype`,
+    icons: [{
+      icon: assetUrl("icons/combat-stats.svg"),
+      label: "Test HP Display Prototype",
+      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
+    }],
+    async onClick(context) {
+      if (context.items.length !== 1) return;
+      const { showHpDisplayPrototype } = await import("./hp-display-prototype");
+      await showHpDisplayPrototype(context.items[0]);
+    }
+  });
 }
