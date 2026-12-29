@@ -40,12 +40,14 @@ export async function prepareTurnOverlay(){
   OBR.viewport.getWidth(),
   OBR.viewport.getHeight()
  ]);
- const left=Number.isFinite(viewportWidth)&&viewportWidth>0
-  ?Math.round(viewportWidth/2)
-  :Math.round((window.innerWidth||1280)/2);
- const top=Number.isFinite(viewportHeight)&&viewportHeight>0
-  ?Math.round(viewportHeight/2)
-  :Math.round((window.innerHeight||720)/2);
+ // Popover anchors use screen coordinates, while viewport dimensions are
+ // expressed in viewport coordinates. Convert the viewport center first.
+ const center=await OBR.viewport.transformPoint({
+  x:viewportWidth/2,
+  y:viewportHeight/2
+ });
+ const left=Math.round(center.x);
+ const top=Math.round(center.y);
  opening=OBR.popover.open({
   id:POPOVER_ID,
   url:overlayUrl(),
