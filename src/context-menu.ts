@@ -6,7 +6,12 @@ const assetUrl = (path: string) => new URL(path, window.location.href).toString(
 
 export async function registerContextMenu(): Promise<void> {
   // Remove the temporary prototype menu left by earlier extension versions.
-  await OBR.contextMenu.remove(`${CONTEXT_MENU_ID}/worldspace-prototype`);
+  // A missing/stale menu must never prevent the main extension from starting.
+  try {
+    await OBR.contextMenu.remove(`${CONTEXT_MENU_ID}/worldspace-prototype`);
+  } catch (error) {
+    console.warn("Could not remove the old Token-Scaled Stats test menu", error);
+  }
   await OBR.contextMenu.create({
     id: CONTEXT_MENU_ID,
     icons: [
