@@ -11,6 +11,7 @@
  <div><p class="eyebrow">COMBAT TURN INDICATOR</p><h1>Manage Conditions</h1><p id="character-name" class="subtitle">Loading character…</p></div>
  <button id="close" class="close" aria-label="Close">×</button>
 </header>
+<section class="display-setting"><label for="show-on-token"><span><strong>Show Conditions on Token</strong><small>Display active condition symbols beside this token.</small></span><input id="show-on-token" type="checkbox"></label></section>
 <section class="manager-section">
  <div class="section-heading"><h2>Active Conditions</h2><span id="active-count" class="count">0</span></div>
  <div id="active-list" class="active-list"><p class="empty">No active conditions.</p></div>
@@ -29,7 +30,6 @@
   <button type="submit">Add Condition</button>
  </form>
 </section>
-<section class="display-setting"><label for="show-on-token"><span><strong>Show Conditions on Token</strong><small>Display active conditions beside this token.</small></span><input id="show-on-token" type="checkbox"></label></section>
 <footer id="status" aria-live="polite">Changes sync to everyone in the room.</footer>
 </main>
 <script type="module" src="/src/conditions.ts"></script>
