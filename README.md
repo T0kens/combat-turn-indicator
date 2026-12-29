@@ -1,4 +1,4 @@
-# Combat Turn Indicator — prototype 0.4.2
+# Combat Turn Indicator — prototype 0.4.3
 
 ## Features
 - Adds **Your Turn** and **End Turn** to the Character context menu.
@@ -10,6 +10,7 @@
 - Adds **Manage Conditions** to a Character's context menu.
 - Stores active conditions in that Character item's metadata, so conditions remain attached to the character.
 - Includes the 15 standard D&D 5e conditions and room-wide custom conditions.
+- Allows each standard condition to have its own room-synchronized color; custom conditions can be created, recolored, reset, and deleted from the compact grid manager.
 - Condition changes are synchronized through Owlbear Rodeo scene updates.
 - Optionally show or hide a condition badge attached to each Character token.
 - Show all active conditions for the current character in the turn banner.

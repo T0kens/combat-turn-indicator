@@ -5,6 +5,7 @@ export const OVERLAY_MODAL_ID="com.example.combat-turn-indicator/turn-overlay";
 export const CONDITION_MODAL_ID="com.example.combat-turn-indicator/conditions";
 export const CONDITIONS_KEY="com.example.combat-turn-indicator/conditions";
 export const CUSTOM_CONDITIONS_KEY="com.example.combat-turn-indicator/custom-conditions";
+export const STANDARD_CONDITION_COLORS_KEY="com.example.combat-turn-indicator/standard-condition-colors";
 export const CONDITION_DISPLAY_KEY="com.example.combat-turn-indicator/show-condition-badges";
 export const CONDITION_BADGE_KEY="com.example.combat-turn-indicator/condition-badge";
 export const ACTIVE_TURN_MARKER_KEY="com.example.combat-turn-indicator/active-turn-marker";
