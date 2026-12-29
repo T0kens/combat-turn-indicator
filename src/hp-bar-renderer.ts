@@ -1,5 +1,5 @@
-import OBR, { buildShape, buildText } from "@owlbear-rodeo/sdk";
-import type { Item, Shape, Text } from "@owlbear-rodeo/sdk";
+import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
+import type { Item, Label, Shape } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -60,6 +60,44 @@ function makeShape(
     .build();
 }
 
+function makeBar(
+  id: string,
+  token: Item,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: string,
+  opacity: number,
+  zOffset: number,
+  viewportScale: number
+): Label {
+  // Labels are positioned in world space but sized in screen pixels.
+  return buildLabel()
+    .id(id)
+    .name("Combat HP Bar")
+    .position({ x, y })
+    .attachedTo(token.id)
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .disableAttachmentBehavior(["ROTATION"])
+    .zIndex(token.zIndex + zOffset)
+    .plainText(" ")
+    .width(Math.max(1, width * viewportScale))
+    .height(Math.max(1, height * viewportScale))
+    .padding(0)
+    .fontSize(1)
+    .fillColor(color)
+    .fillOpacity(1)
+    .backgroundColor(color)
+    .backgroundOpacity(opacity)
+    .cornerRadius(999)
+    .build();
+}
+
 function makeText(
   id: string,
   token: Item,
@@ -69,9 +107,15 @@ function makeText(
   height: number,
   fontSize: number,
   value: string,
-  zOffset: number
-): Text {
-  return buildText()
+  zOffset: number,
+  viewportScale: number
+): Label {
+  // Labels use screen-pixel dimensions. This keeps text readable while the token
+  // and its world-space shapes scale, and prevents attachment scaling from clipping glyphs.
+  const screenWidth = Math.max(1, width * viewportScale);
+  const screenHeight = Math.max(1, height * viewportScale);
+  const screenFontSize = Math.max(1, fontSize * viewportScale);
+  return buildLabel()
     .id(id)
     .name("Combat Stat Value")
     .position({ x, y })
@@ -81,14 +125,15 @@ function makeText(
     .visible(true)
     .disableHit(true)
     .disableAutoZIndex(true)
+    .disableAttachmentBehavior(["ROTATION"])
     .zIndex(token.zIndex + zOffset)
     .plainText(value)
-    .width(Math.max(0.001, width))
-    .height(Math.max(0.001, height))
+    .width(screenWidth)
+    .height(screenHeight)
     .padding(0)
     .fontFamily("Roboto")
     // Keep font size proportional to its world-space text box, as in the tested prototype.
-    .fontSize(fontSize)
+    .fontSize(screenFontSize)
     .fontWeight(850)
     .textAlign("CENTER")
     .textAlignVertical("MIDDLE")
@@ -97,6 +142,9 @@ function makeText(
     .fillOpacity(1)
     .strokeOpacity(0)
     .strokeWidth(0)
+    .backgroundColor("#000000")
+    .backgroundOpacity(0)
+    .cornerRadius(999)
     .build();
 }
 
@@ -130,20 +178,19 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
       JSON.stringify(oldShape.style) !== JSON.stringify(nextShape.style);
   }
 
-  if (oldItem.type === "TEXT" && nextItem.type === "TEXT") {
-    const oldText = oldItem as Text;
-    const nextText = nextItem as Text;
-    return oldText.text.plainText !== nextText.text.plainText ||
-      oldText.text.width !== nextText.text.width ||
-      oldText.text.height !== nextText.text.height ||
-      JSON.stringify(oldText.text.style) !== JSON.stringify(nextText.text.style);
+  if (oldItem.type === "LABEL" && nextItem.type === "LABEL") {
+    const oldLabel = oldItem as Label;
+    const nextLabel = nextItem as Label;
+    return JSON.stringify(oldLabel.text) !== JSON.stringify(nextLabel.text) ||
+      JSON.stringify(oldLabel.style) !== JSON.stringify(nextLabel.style);
   }
 
   return true;
 }
 
 async function renderHpBars(): Promise<void> {
-  const [metadata, role] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole()]);
+  const [metadata, role, viewportScale] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole(), OBR.viewport.getScale()]);
+  const scale = Math.max(viewportScale, 0.01);
   let percentages: Record<string, unknown> = {};
   let gmStats: Record<string, CombatStats> = {};
 
@@ -227,7 +274,7 @@ async function renderHpBars(): Promise<void> {
     const barHeight = tokenHeight * 0.075;
     const barBottomInset = tokenHeight * 0.035;
     const tokenCenter = bounds.center;
-    const barY = tokenCenter.y + tokenHeight / 2 - barBottomInset - barHeight / 2;
+    const barY = bounds.max.y - barBottomInset - barHeight / 2;
     const badgeSize = minDimension * 0.2;
     const badgeGap = minDimension * 0.035;
     const rightInset = tokenWidth * 0.045;
@@ -235,9 +282,9 @@ async function renderHpBars(): Promise<void> {
     if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
       const trackPosition = { x: tokenCenter.x, y: barY };
-      schedule(makeShape(
+      schedule(makeBar(
         trackId, token, trackPosition.x, trackPosition.y,
-        barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
+        barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30, scale
       ));
 
       const percent = hpPercent ?? 0;
@@ -248,9 +295,9 @@ async function renderHpBars(): Promise<void> {
           x: tokenCenter.x - barWidth / 2 + fillWidth / 2,
           y: barY
         };
-        schedule(makeShape(
+        schedule(makeBar(
           fillId, token, fillPosition.x, fillPosition.y,
-          fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
+          fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31, scale
         ));
       }
 
@@ -260,7 +307,7 @@ async function renderHpBars(): Promise<void> {
         schedule(makeText(
           textId, token, trackPosition.x, trackPosition.y,
           barWidth, barHeight, barHeight * 0.48,
-          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33
+          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33, scale
         ));
       }
     }
@@ -290,7 +337,7 @@ async function renderHpBars(): Promise<void> {
         schedule(makeText(
           textId, token, position.x, position.y,
           badgeSize, badgeSize, badgeSize * 0.48,
-          indicator.value, 33
+          indicator.value, 33, scale
         ));
       });
     }
