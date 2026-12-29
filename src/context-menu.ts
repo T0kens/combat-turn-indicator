@@ -4,6 +4,18 @@ import { activateTurn, endTurn } from "./turn-state";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
 
+async function createContextMenu(
+  menu: Parameters<typeof OBR.contextMenu.create>[0]
+): Promise<void> {
+  try {
+    await OBR.contextMenu.create(menu);
+    console.info("Context menu registered", menu.id);
+  } catch (error) {
+    // Keep a single failed menu from preventing the remaining tools from loading.
+    console.error("Context menu registration failed", menu.id, error);
+  }
+}
+
 export async function registerContextMenu(): Promise<void> {
   // Context-menu registrations can outlive a background reload. Remove every
   // menu owned by this extension before recreating it, otherwise a duplicate
@@ -29,7 +41,7 @@ export async function registerContextMenu(): Promise<void> {
   }
 
   console.info("Registering Combat Turn Indicator context menus", menuIds);
-  await OBR.contextMenu.create({
+  await createContextMenu({
     id: CONTEXT_MENU_ID,
     icons: [
       {
@@ -64,7 +76,7 @@ export async function registerContextMenu(): Promise<void> {
     }
   });
 
-  await OBR.contextMenu.create({
+  await createContextMenu({
     id: `${CONTEXT_MENU_ID}/manage-conditions`,
     icons: [{
       icon: assetUrl("icons/conditions.svg"),
@@ -85,7 +97,7 @@ export async function registerContextMenu(): Promise<void> {
   });
 
 
-  await OBR.contextMenu.create({
+  await createContextMenu({
     id: `${CONTEXT_MENU_ID}/manage-combat-stats`,
     icons: [{
       icon: assetUrl("icons/combat-stats.svg"),
@@ -99,7 +111,7 @@ export async function registerContextMenu(): Promise<void> {
   });
 
   // Isolated HP display prototype: manual context-menu action only.
-  await OBR.contextMenu.create({
+  await createContextMenu({
     id: `${CONTEXT_MENU_ID}/hp-display-prototype`,
     icons: [{
       icon: assetUrl("icons/combat-stats.svg"),
@@ -114,7 +126,7 @@ export async function registerContextMenu(): Promise<void> {
   });
 
   // Stage 2: verify native Owlbear attachment behavior independently.
-  await OBR.contextMenu.create({
+  await createContextMenu({
     id: `${CONTEXT_MENU_ID}/hp-attachment-diagnostic`,
     icons: [{
       icon: assetUrl("icons/combat-stats.svg"),
@@ -129,7 +141,7 @@ export async function registerContextMenu(): Promise<void> {
   });
 
   // Stage 3: keep position and scale attachment, but disable inherited rotation.
-  await OBR.contextMenu.create({
+  await createContextMenu({
     id: `${CONTEXT_MENU_ID}/hp-horizontal-attachment-diagnostic`,
     icons: [{
       icon: assetUrl("icons/combat-stats.svg"),
@@ -144,7 +156,7 @@ export async function registerContextMenu(): Promise<void> {
   });
 
   // Stage 4: full HP layout prototype using verified horizontal attachment.
-  await OBR.contextMenu.create({
+  await createContextMenu({
     id: CONTEXT_MENU_ID + "/hp-layout-prototype",
     icons: [{
       icon: assetUrl("icons/combat-stats.svg"),
@@ -158,7 +170,7 @@ export async function registerContextMenu(): Promise<void> {
     }
   });
 
-  await OBR.contextMenu.create({
+  await createContextMenu({
     id: `${CONTEXT_MENU_ID}/remove-hp-display-prototype`,
     icons: [{
       icon: assetUrl("icons/combat-stats.svg"),
