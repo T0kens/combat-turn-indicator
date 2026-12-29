@@ -1,5 +1,5 @@
-import OBR, { buildLabel, buildShape, buildText } from "@owlbear-rodeo/sdk";
-import type { Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
+import OBR, { buildLabel } from "@owlbear-rodeo/sdk";
+import type { Item, Label } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -37,60 +37,30 @@ function baseLabel(id: string, token: Item, x: number, y: number, zOffset = 20) 
     .visible(true)
     .disableHit(true)
     .disableAutoZIndex(true)
-    // Keep screen-space Labels upright; their dimensions do not inherit token scale.
-    .disableAttachmentBehavior(["ROTATION"])
+    // Keep screen-space Labels upright and prevent inherited token scaling.
+    .disableAttachmentBehavior(["ROTATION", "SCALE"])
     .zIndex(token.zIndex + zOffset);
 }
 
-function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string, value: string): [Shape, Text] {
-  const attachment = ["ROTATION", "SCALE"] as const;
-  const background = buildShape()
-    .id(`${id}-bg`)
-    .name("Combat Stat Indicator Background")
-    .shapeType("CIRCLE")
-    .width(size)
-    .height(size)
-    .fillColor(color)
-    .fillOpacity(OPACITY.indicator)
-    .strokeColor(color)
-    .strokeOpacity(0)
-    .strokeWidth(0)
-    .position({ x, y })
-    .attachedTo(token.id)
-    .disableAttachmentBehavior([...attachment])
-    .disableHit(true)
-    .disableAutoZIndex(true)
-    .locked(true)
-    .visible(true)
-    .layer("ATTACHMENT")
-    .zIndex(token.zIndex + 21)
-    .build();
-  const text = buildText()
-    .id(`${id}-value`)
-    .name("Combat Stat Indicator Value")
+function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string, value: string): Label {
+  return baseLabel(id, token, x, y, 21)
+    .name("Combat Stat Indicator")
     .plainText(value)
     .width(size)
     .height(size)
     .padding(0)
     .fontFamily("Roboto")
-    .fontSize(Math.max(1, size * 0.48))
+    .fontSize(Math.max(10, size * 0.48))
     .fontWeight(850)
     .textAlign("CENTER")
     .textAlignVertical("MIDDLE")
     .lineHeight(1)
     .fillColor(COLORS.text)
     .fillOpacity(1)
-    .position({ x, y })
-    .attachedTo(token.id)
-    .disableAttachmentBehavior([...attachment])
-    .disableHit(true)
-    .disableAutoZIndex(true)
-    .locked(true)
-    .visible(true)
-    .layer("ATTACHMENT")
-    .zIndex(token.zIndex + 22)
+    .backgroundColor(color)
+    .backgroundOpacity(OPACITY.indicator)
+    .cornerRadius(size / 2)
     .build();
-  return [background, text];
 }
 
 function makeBar(
@@ -152,6 +122,8 @@ function needsUpdate(old: Label, next: Label): boolean {
     || old.text.plainText !== next.text.plainText
     || Math.abs(old.position.x - next.position.x) > 0.5
     || Math.abs(old.position.y - next.position.y) > 0.5
+    || old.attachedTo !== next.attachedTo
+    || JSON.stringify(old.disableAttachmentBehavior) !== JSON.stringify(next.disableAttachmentBehavior)
     || old.text.width !== next.text.width
     || old.text.height !== next.text.height
     || old.text.style.fontFamily !== next.text.style.fontFamily
@@ -231,30 +203,6 @@ async function renderHpBars(): Promise<void> {
     }
   };
 
-  const scheduleWorldItem = (next: Shape | Text) => {
-    const old = existing.get(next.id);
-    if (!old) {
-      additions.push(next);
-      return;
-    }
-    if (old.type !== next.type) {
-      void OBR.scene.local.deleteItems([next.id]);
-      additions.push(next);
-      return;
-    }
-    const changed = old.zIndex !== next.zIndex
-      || Math.abs(old.position.x - next.position.x) > 0.001
-      || Math.abs(old.position.y - next.position.y) > 0.001
-      || old.attachedTo !== next.attachedTo
-      || JSON.stringify(old.disableAttachmentBehavior) !== JSON.stringify(next.disableAttachmentBehavior)
-      || (old.type === "SHAPE" && next.type === "SHAPE" && (
-        (old as Shape).width !== next.width || (old as Shape).height !== next.height || (old as Shape).shapeType !== next.shapeType
-        || JSON.stringify((old as Shape).style) !== JSON.stringify(next.style)
-      ))
-      || (old.type === "TEXT" && next.type === "TEXT" && JSON.stringify((old as Text).text) !== JSON.stringify(next.text));
-    if (changed) updates.push({ old, next });
-  };
-
   for (const tokenId of tokenIds) {
     const token = tokenById.get(tokenId);
     if (!token || token.layer === "ATTACHMENT") continue;
@@ -308,41 +256,48 @@ async function renderHpBars(): Promise<void> {
       }
     }
 
-    // AC and THP are native world-space shape/text items, not screen-space Labels.
-    // Their dimensions are calculated from token bounds in world units; viewport zoom is never used.
+    // AC and THP use screen-space Labels: their 26px diameter stays constant at every zoom.
+    // Only their world position is recalculated so they remain anchored to the token.
     const indicators: Array<{ key: string; color: string }> = [];
     if (hasAc) indicators.push({ key: "ac", color: COLORS.ac });
     if (hasTemp) indicators.push({ key: "temp", color: COLORS.temp });
 
     if (indicators.length) {
-      const size = Math.max(1, Math.min(bounds.width, bounds.height) * 0.29);
-      const gap = size * 0.16;
-      const rightInset = bounds.width * 0.04;
+      const size = 26;
+      const gap = 4;
+      const rightInset = 4;
+      const topInset = 4;
       const groupWidth = indicators.length * size + (indicators.length - 1) * gap;
-      const firstCenterX = bounds.max.x - rightInset - groupWidth + size / 2;
-      const circleGapAboveBar = size * 0.14;
-      const circleY = hasHp
-        ? barY - (barHeight / (2 * scale) + circleGapAboveBar + size / 2)
-        : bounds.max.y - (bounds.height * 0.04 + size / 2);
+      const fitsWidth = tokenScreenWidth >= groupWidth + rightInset * 2;
+      const circleGapAboveBar = 4;
+      const bottomStackHeight = hasHp
+        ? (bounds.max.y - barY) * scale + barHeight / 2 + circleGapAboveBar + size
+        : size + topInset;
+      const fitsHeight = tokenScreenHeight >= bottomStackHeight + topInset;
 
-      indicators.forEach((indicator, index) => {
-        const id = displayId(tokenId, indicator.key);
-        const value = indicator.key === "ac"
-          ? String(exactStats?.ac ?? "")
-          : String(exactStats?.hp?.temporary ?? "");
-        const [background, text] = makeCircle(
-          id, token,
-          firstCenterX + index * (size + gap),
-          circleY,
-          size,
-          indicator.color,
-          value
-        );
-        wanted.add(background.id);
-        wanted.add(text.id);
-        scheduleWorldItem(background);
-        scheduleWorldItem(text);
-      });
+      // Hide the complete badge group rather than letting fixed-size circles overlap or spill outside tiny tokens.
+      if (fitsWidth && fitsHeight) {
+        const firstCenterX = bounds.max.x - (rightInset + groupWidth - size / 2) / scale;
+        const circleY = hasHp
+          ? barY - (barHeight / 2 + circleGapAboveBar + size / 2) / scale
+          : bounds.max.y - (topInset + size / 2) / scale;
+
+        indicators.forEach((indicator, index) => {
+          const id = displayId(tokenId, indicator.key);
+          const value = indicator.key === "ac"
+            ? String(exactStats?.ac ?? "")
+            : String(exactStats?.hp?.temporary ?? "");
+          wanted.add(id);
+          schedule(makeCircle(
+            id, token,
+            firstCenterX + index * (size + gap) / scale,
+            circleY,
+            size,
+            indicator.color,
+            value
+          ));
+        });
+      }
     }
   }
 
