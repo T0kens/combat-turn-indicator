@@ -42,15 +42,16 @@ function baseLabel(id: string, token: Item, x: number, y: number, zOffset = 20) 
     .zIndex(token.zIndex + zOffset);
 }
 
-function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string, value: string, scale: number): Label {
+function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string, value: string): Label {
   return baseLabel(id, token, x, y, 21)
     .name("Combat Stat Indicator")
     .plainText(value)
     .width(size)
     .height(size)
     .padding(0)
-    .fontFamily("Inter")
-    .fontSize(Math.max(8 / scale, size * 0.48))
+    .fontFamily("Roboto")
+    // Label dimensions and font sizes are already screen-space pixels in Owlbear.
+    .fontSize(Math.max(6, Math.min(16, size * 0.48)))
     .fontWeight(850)
     .textAlign("CENTER")
     .textAlignVertical("MIDDLE")
@@ -88,15 +89,15 @@ function makeBar(
     .build();
 }
 
-function makeHpText(id: string, token: Item, x: number, y: number, width: number, height: number, text: string, scale: number): Label {
+function makeHpText(id: string, token: Item, x: number, y: number, width: number, height: number, text: string): Label {
   return baseLabel(id, token, x, y, 22)
     .name("Combat HP Value")
     .plainText(text)
     .width(Math.max(1, width))
     .height(height)
     .padding(0)
-    .fontFamily("Inter")
-    .fontSize(Math.max(7 / scale, Math.min(10 / scale, width * 0.075)))
+    .fontFamily("Roboto")
+    .fontSize(Math.max(7, Math.min(10, width * 0.075)))
     .fontWeight(850)
     .textAlign("CENTER")
     .textAlignVertical("MIDDLE")
@@ -123,15 +124,23 @@ function needsUpdate(old: Label, next: Label): boolean {
     || Math.abs(old.position.y - next.position.y) > 0.5
     || old.text.width !== next.text.width
     || old.text.height !== next.text.height
+    || old.text.style.fontFamily !== next.text.style.fontFamily
     || old.text.style.fontSize !== next.text.style.fontSize
     || old.text.style.fillColor !== next.text.style.fillColor
+    || old.text.style.fillOpacity !== next.text.style.fillOpacity
     || old.text.style.fontWeight !== next.text.style.fontWeight
     || old.text.style.textAlign !== next.text.style.textAlign
     || old.text.style.textAlignVertical !== next.text.style.textAlignVertical
-    || old.text.style.fillOpacity !== next.text.style.fillOpacity
+    || old.text.style.strokeColor !== next.text.style.strokeColor
+    || old.text.style.strokeOpacity !== next.text.style.strokeOpacity
+    || old.text.style.strokeWidth !== next.text.style.strokeWidth
+    || old.text.style.lineHeight !== next.text.style.lineHeight
+    || old.text.style.padding !== next.text.style.padding
     || old.style.backgroundColor !== next.style.backgroundColor
     || old.style.backgroundOpacity !== next.style.backgroundOpacity
-    || old.style.cornerRadius !== next.style.cornerRadius;
+    || old.style.cornerRadius !== next.style.cornerRadius
+    || old.style.maxViewScale !== next.style.maxViewScale
+    || old.style.minViewScale !== next.style.minViewScale;
 }
 
 async function renderHpBars(): Promise<void> {
@@ -197,6 +206,10 @@ async function renderHpBars(): Promise<void> {
     if (!token || token.layer === "ATTACHMENT") continue;
 
     const bounds = await OBR.scene.items.getItemBounds([tokenId]);
+    // Label width/height are screen-space pixels; bounds and positions are world units.
+    // Convert token bounds to pixels for fitting, then convert pixel offsets back to world units.
+    const tokenScreenWidth = bounds.width * scale;
+    const tokenScreenHeight = bounds.height * scale;
     const hpPercent = validPercentages.get(tokenId);
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
     const hasHp = role === "GM" ? !!exactStats?.hp : hpPercent !== undefined;
@@ -208,10 +221,10 @@ async function renderHpBars(): Promise<void> {
     let barHeight = 0;
     let barY = 0;
     if (hasHp && hpPercent !== undefined || (role === "GM" && exactStats?.hp)) {
-      barWidth = Math.max(1, Math.min(bounds.width * 0.78, 120 / scale));
-      barHeight = Math.max(8 / scale, Math.min(12 / scale, bounds.height * 0.12));
-      const bottomInset = Math.max(2 / scale, bounds.height * 0.035);
-      barY = bounds.max.y - bottomInset - barHeight / 2;
+      barWidth = Math.max(1, Math.min(tokenScreenWidth * 0.78, 120));
+      barHeight = Math.max(6, Math.min(12, tokenScreenHeight * 0.12));
+      const bottomInset = Math.max(2, tokenScreenHeight * 0.035);
+      barY = bounds.max.y - (bottomInset + barHeight / 2) / scale;
 
       const trackId = displayId(tokenId, "hp-track");
       wanted.add(trackId);
@@ -224,7 +237,7 @@ async function renderHpBars(): Promise<void> {
         wanted.add(fillId);
         const fill = makeBar(
           fillId, token,
-          bounds.center.x - barWidth / 2 + fillWidth / 2,
+          bounds.center.x + (-barWidth / 2 + fillWidth / 2) / scale,
           barY, fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 19
         );
         schedule(fill);
@@ -237,7 +250,6 @@ async function renderHpBars(): Promise<void> {
         schedule(makeHpText(
           textId, token, bounds.center.x, barY, barWidth, barHeight,
           `${exactStats.hp.current} / ${exactStats.hp.maximum}`,
-          scale
         ));
       }
     }
@@ -248,27 +260,26 @@ async function renderHpBars(): Promise<void> {
     if (hasTemp) indicators.push({ key: "temp", color: COLORS.temp });
 
     if (indicators.length) {
-      const size = Math.max(18 / scale, Math.min(29 / scale, Math.min(bounds.width, bounds.height) * 0.29));
-      const gap = Math.max(3 / scale, size * 0.16);
-      const rightInset = Math.max(3 / scale, bounds.width * 0.04);
+      const size = Math.max(8, Math.min(29, Math.min(tokenScreenWidth, tokenScreenHeight) * 0.29));
+      const gap = Math.max(3, size * 0.16);
+      const rightInset = Math.max(3, tokenScreenWidth * 0.04);
       const groupWidth = indicators.length * size + (indicators.length - 1) * gap;
-      const firstCenterX = bounds.max.x - rightInset - groupWidth + size / 2;
-      const circleGapAboveBar = Math.max(3 / scale, size * 0.14);
+      const firstCenterX = bounds.max.x - (rightInset + groupWidth - size / 2) / scale;
+      const circleGapAboveBar = Math.max(3, size * 0.14);
       const circleY = hasHp
-        ? barY - barHeight / 2 - circleGapAboveBar - size / 2
-        : bounds.max.y - Math.max(3, bounds.height * 0.04) - size / 2;
+        ? barY - (barHeight / 2 + circleGapAboveBar + size / 2) / scale
+        : bounds.max.y - (Math.max(3, tokenScreenHeight * 0.04) + size / 2) / scale;
 
       indicators.forEach((indicator, index) => {
         const id = displayId(tokenId, indicator.key);
         wanted.add(id);
         schedule(makeCircle(
           id, token,
-          firstCenterX + index * (size + gap),
+          firstCenterX + index * (size + gap) / scale,
           circleY,
           size,
           indicator.color,
-          indicator.key === "ac" ? String(exactStats?.ac ?? "") : String(exactStats?.hp?.temporary ?? ""),
-          scale
+          indicator.key === "ac" ? String(exactStats?.ac ?? "") : String(exactStats?.hp?.temporary ?? "")
         ));
       });
     }
@@ -301,7 +312,7 @@ export function syncPlayerHpBars(): Promise<void> {
 let lastViewportScale: number | null = null;
 let viewportScaleTimer: ReturnType<typeof setInterval> | undefined;
 
-/** Owlbear SDK does not expose a viewport-change subscription, so cheaply detect zoom changes. */
+/** Refit screen-space labels only when zoom changes enough to affect token-bound fitting. */
 export function startCombatStatViewportSync(): void {
   if (viewportScaleTimer) return;
   void OBR.viewport.getScale().then(scale => { lastViewportScale = scale; });
