@@ -1,5 +1,5 @@
-import OBR, { buildShape } from "@owlbear-rodeo/sdk";
-import type { Item, Shape } from "@owlbear-rodeo/sdk";
+import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
+import type { Image, Item, Label, Shape } from "@owlbear-rodeo/sdk";
 
 const PREFIX = "combat-turn-indicator-hp-prototype-";
 
@@ -292,4 +292,152 @@ export async function removeHpDisplayPrototype(token: Item): Promise<void> {
     ids.length ? "HP Display diagnostic removed." : "No HP Display diagnostic found on this token.",
     "SUCCESS"
   );
+}
+
+
+/** Stage 4: complete sample HP layout using verified horizontal attachment. */
+export async function showHpLayoutPrototype(token: Item): Promise<void> {
+  if (token.layer !== "CHARACTER" || token.type !== "IMAGE") {
+    OBR.notification.show("Stage 4 requires one Character image token.", "WARNING");
+    return;
+  }
+  const image = token as Image;
+  const dpi = image.grid?.dpi;
+  const pixelWidth = image.image?.width;
+  const pixelHeight = image.image?.height;
+  if (
+    typeof dpi !== "number" || dpi <= 0 ||
+    typeof pixelWidth !== "number" || pixelWidth <= 0 ||
+    typeof pixelHeight !== "number" || pixelHeight <= 0 ||
+    !Number.isFinite(token.scale.x) || !Number.isFinite(token.scale.y)
+  ) {
+    OBR.notification.show("Stage 4 stopped: token image dimensions or grid DPI are unavailable.", "WARNING");
+    return;
+  }
+  const tokenWidth = pixelWidth / dpi;
+  const tokenHeight = pixelHeight / dpi;
+  if (!Number.isFinite(tokenWidth) || !Number.isFinite(tokenHeight) || tokenWidth <= 0 || tokenHeight <= 0) {
+    OBR.notification.show("Stage 4 stopped: invalid token base dimensions.", "WARNING");
+    return;
+  }
+  await removeDiagnosticsForToken(token.id);
+
+  const radians = token.rotation * Math.PI / 180;
+  const toWorld = (localX: number, localY: number) => ({
+    x: token.position.x + localX * token.scale.x * Math.cos(radians) - localY * token.scale.y * Math.sin(radians),
+    y: token.position.y + localX * token.scale.x * Math.sin(radians) + localY * token.scale.y * Math.cos(radians)
+  });
+  const makeId = (part: string) => PREFIX + "stage4-" + part + "-" + token.id;
+  const makeShapeItem = (
+    part: string, x: number, y: number, width: number, height: number,
+    color: string, opacity: number, z: number, circle = false
+  ): Shape => {
+    const position = toWorld(x, y);
+    return buildShape()
+      .id(makeId(part))
+      .name("HP Layout Prototype - " + part)
+      .position(position)
+      .attachedTo(token.id)
+      .disableAttachmentBehavior(["ROTATION"])
+      .layer("ATTACHMENT")
+      .locked(true)
+      .visible(true)
+      .disableHit(true)
+      .disableAutoZIndex(true)
+      .zIndex(token.zIndex + z)
+      .width(Math.max(0.001, width))
+      .height(Math.max(0.001, height))
+      .shapeType(circle ? "CIRCLE" : "RECTANGLE")
+      .fillColor(color)
+      .fillOpacity(opacity)
+      .strokeOpacity(0)
+      .strokeWidth(0)
+      .build();
+  };
+  const makeLabelItem = (
+    part: string, x: number, y: number, width: number, height: number,
+    fontSize: number, value: string, z: number
+  ): Label => {
+    const position = toWorld(x, y);
+    return buildLabel()
+      .id(makeId(part))
+      .name("HP Layout Prototype - " + part)
+      .position(position)
+      .attachedTo(token.id)
+      .disableAttachmentBehavior(["ROTATION"])
+      .layer("ATTACHMENT")
+      .locked(true)
+      .visible(true)
+      .disableHit(true)
+      .disableAutoZIndex(true)
+      .zIndex(token.zIndex + z)
+      .plainText(value)
+      .width(Math.max(1, width))
+      .height(Math.max(1, height))
+      .padding(0)
+      .fontFamily("Roboto")
+      .fontSize(Math.max(1, fontSize))
+      .fontWeight(850)
+      .textAlign("CENTER")
+      .textAlignVertical("MIDDLE")
+      .lineHeight(1)
+      .fillColor("#ffffff")
+      .fillOpacity(1)
+      .strokeOpacity(0)
+      .strokeWidth(0)
+      .backgroundColor("#000000")
+      .backgroundOpacity(0)
+      .cornerRadius(999)
+      .build();
+  };
+
+  const barWidth = tokenWidth * 0.78;
+  const barHeight = tokenHeight * 0.075;
+  const barBottomInset = tokenHeight * 0.035;
+  const barY = tokenHeight / 2 - barBottomInset - barHeight / 2;
+  const badgeSize = Math.min(tokenWidth, tokenHeight) * 0.2;
+  const badgeGap = badgeSize * 0.175;
+  const rightInset = tokenWidth * 0.045;
+  const groupWidth = badgeSize * 2 + badgeGap;
+  const firstBadgeX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
+  const badgeY = barY - barHeight / 2 - badgeSize / 2;
+
+  const items: Item[] = [
+    makeShapeItem("hp-track", 0, barY, barWidth, barHeight, "#762d36", 0.48, 40),
+    makeShapeItem("hp-fill", -barWidth * 0.25, barY, barWidth * 0.5, barHeight, "#d94b4b", 0.78, 41),
+    makeLabelItem("hp-value", 0, barY, barWidth, barHeight, barHeight * 0.62, "37 / 52", 42),
+    makeShapeItem("thp-badge", firstBadgeX, badgeY, badgeSize, badgeSize, "#259b68", 0.78, 43, true),
+    makeLabelItem("thp-value", firstBadgeX, badgeY, badgeSize, badgeSize, badgeSize * 0.48, "8", 44),
+    makeShapeItem("ac-badge", firstBadgeX + badgeSize + badgeGap, badgeY, badgeSize, badgeSize, "#318bd4", 0.78, 43, true),
+    makeLabelItem("ac-value", firstBadgeX + badgeSize + badgeGap, badgeY, badgeSize, badgeSize, badgeSize * 0.48, "18", 44)
+  ];
+
+  try {
+    await OBR.scene.local.addItems(items);
+    const added = await OBR.scene.local.getItems(items.map(item => item.id));
+    const confirmedIds = new Set(added.map(item => item.id));
+    const missing = items.filter(item => !confirmedIds.has(item.id)).map(item => item.id);
+    const invalid = added.filter(item =>
+      item.attachedTo !== token.id ||
+      !(item.disableAttachmentBehavior ?? []).includes("ROTATION")
+    );
+    console.info("HP layout stage 4 prototype", {
+      tokenId: token.id,
+      baseSize: { width: tokenWidth, height: tokenHeight },
+      tokenScale: token.scale,
+      tokenRotation: token.rotation,
+      expectedItems: items.length,
+      confirmedItems: added.length,
+      missing,
+      invalidAttachmentSettings: invalid.map(item => item.id)
+    });
+    if (missing.length || invalid.length) {
+      OBR.notification.show("Stage 4 warning: not all prototype elements were verified. Check the extension console.", "WARNING");
+      return;
+    }
+    OBR.notification.show("Stage 4 HP layout prototype added and verified (7 sample elements).", "SUCCESS");
+  } catch (error) {
+    console.error("HP layout stage 4 failed", error);
+    OBR.notification.show("Stage 4 failed while adding the HP layout. Check the extension console.", "WARNING");
+  }
 }

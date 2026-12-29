@@ -126,6 +126,21 @@ export async function registerContextMenu(): Promise<void> {
     }
   });
 
+  // Stage 4: full HP layout prototype using verified horizontal attachment.
+  await OBR.contextMenu.create({
+    id: CONTEXT_MENU_ID + "/hp-layout-prototype",
+    icons: [{
+      icon: assetUrl("icons/combat-stats.svg"),
+      label: "Test HP Layout Prototype (Stage 4)",
+      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
+    }],
+    async onClick(context) {
+      if (context.items.length !== 1) return;
+      const { showHpLayoutPrototype } = await import("./hp-display-prototype");
+      await showHpLayoutPrototype(context.items[0]);
+    }
+  });
+
   await OBR.contextMenu.create({
     id: `${CONTEXT_MENU_ID}/remove-hp-display-prototype`,
     icons: [{
