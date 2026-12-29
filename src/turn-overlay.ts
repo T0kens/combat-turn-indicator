@@ -36,6 +36,9 @@ export async function prepareTurnOverlay(){
  try{await OBR.modal.close(OVERLAY_MODAL_ID);}catch{/* Remove any legacy modal. */}
  if(popoverOpen)return opening??Promise.resolve();
  popoverOpen=true;
+ // A previous Owlbear iframe can survive an extension background reload.
+ // Close the old instance so the new iframe always starts and sends READY.
+ try{await OBR.popover.close(POPOVER_ID);}catch{/* No previous popover exists. */}
  // Popover anchorPosition is relative to the Owlbear interface, not the
  // scene's world-coordinate system. Use the extension frame's screen size
  // directly; viewport.getWidth()/getHeight() are scene viewport dimensions.

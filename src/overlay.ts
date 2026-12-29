@@ -89,7 +89,7 @@ image.addEventListener("keydown",event=>{
  if(event.key==="Enter"||event.key===" "){event.preventDefault();void focusCurrentToken();}
 });
 
-OBR.onReady(()=>{
+OBR.onReady(async()=>{
  OBR.scene.onMetadataChange(meta=>{
   const turn=meta[TURN_METADATA_KEY];
   if(isActiveTurn(turn))showTurn(turn);
@@ -116,6 +116,13 @@ OBR.onReady(()=>{
    renderConditions(item.metadata?.[CONDITIONS_KEY]);
   }
  });
+ // Restore the active turn from shared scene metadata on every iframe load.
+ // This is a fallback if the background/iframe READY handshake is interrupted.
+ try{
+  const metadata=await OBR.scene.getMetadata();
+  const turn=metadata[TURN_METADATA_KEY];
+  if(isActiveTurn(turn))showTurn(turn);
+ }catch(error){console.warn("Could not restore the active turn in Your Turn card",error);}
  void OBR.broadcast.sendMessage(OVERLAY_CHANNEL,{type:"READY"},{destination:"LOCAL"});
  const params=new URLSearchParams(window.location.search);
  const initialTokenId=params.get("tokenId");
