@@ -50,10 +50,10 @@ function render(){
  el<HTMLDivElement>("custom-list").replaceChildren(...custom.map(c=>makeOption(c,"custom")));
 }
 
-let badgeSyncing=false;let badgeSyncQueued=false;
-async function syncTokenBadge(){
- if(badgeSyncing){badgeSyncQueued=true;return;}badgeSyncing=true;
- try{do{badgeSyncQueued=false;await syncTokenBadgeWork();}while(badgeSyncQueued);}finally{badgeSyncing=false;}
+let badgeSyncQueue:Promise<void>=Promise.resolve();
+function syncTokenBadge():Promise<void>{
+ badgeSyncQueue=badgeSyncQueue.catch(error=>{console.error("Previous badge sync failed",error);}).then(()=>syncTokenBadgeWork()).catch(error=>{console.error("Condition badge sync failed",error);});
+ return badgeSyncQueue;
 }
 async function syncTokenBadgeWork(){
  if(!itemId)return;
@@ -67,23 +67,38 @@ async function syncTokenBadgeWork(){
   ?[...active.slice(0,3).map(c=>({id:c.id,name:c.name,color:c.color,letter:(c.name.trim().charAt(0)||"?").toUpperCase()})),{id:"overflow",name:"More Conditions",color:"#d1d5db",letter:"+"+(active.length-3)}]
   :active.map(c=>({id:c.id,name:c.name,color:c.color,letter:(c.name.trim().charAt(0)||"?").toUpperCase()}));
  const tokenSize=Math.max(1,Math.min(bounds.width,bounds.height)),frameSize=Math.max(18,Math.min(34,tokenSize*0.24));
- const verticalSpacing=frameSize*1.28,markerX=bounds.max.x+frameSize*0.78,fontSize=Math.max(11,Math.round(frameSize*0.58));
+ const verticalSpacing=frameSize*1.28,markerX=bounds.max.x+frameSize*0.78,firstMarkerY=bounds.min.y+frameSize*0.58,fontSize=Math.max(11,Math.round(frameSize*0.58));
+ const additions:Item[]=[];
  for(let index=0;index<visibleMarkers.length;index++){
-  const marker=visibleMarkers[index],x=markerX,y=bounds.center.y+(index-(visibleMarkers.length-1)/2)*verticalSpacing;
+  const marker=visibleMarkers[index],x=markerX,y=firstMarkerY+index*verticalSpacing;
   const frameId="condition-frame-"+itemId+"-"+marker.id,textId="condition-badge-"+itemId+"-"+marker.id;
   wantedIds.add(frameId);wantedIds.add(textId);
   const existingFrame=markers.find(entry=>entry.id===frameId);
   const frame:Shape={id:frameId,lastModified:new Date().toISOString(),lastModifiedUserId:OBR.player.id,type:"SHAPE",name:marker.name+" Condition Frame",visible:true,locked:true,createdUserId:OBR.player.id,zIndex:token.zIndex+1,position:{x,y},rotation:0,scale:{x:1,y:1},metadata:{[CONDITION_BADGE_KEY]:true,conditionId:marker.id,markerPart:"frame"},layer:"ATTACHMENT",attachedTo:itemId,disableHit:true,width:frameSize,height:frameSize,shapeType:"RECTANGLE",style:{fillColor:"#454b54",fillOpacity:1,strokeColor:"#aeb4bd",strokeOpacity:1,strokeWidth:2,strokeDash:[]}};
-  if(existingFrame){const old=existingFrame as Shape;const moved=Math.abs(old.position.x-x)>0.5||Math.abs(old.position.y-y)>0.5;const resized=old.width!==frameSize||old.height!==frameSize;if(moved||resized)await OBR.scene.items.updateItems([existingFrame],drafts=>{for(const draft of drafts){const shape=draft as unknown as Shape;shape.position={x,y};shape.width=frameSize;shape.height=frameSize;}});}else await OBR.scene.items.addItems([frame]);
+  if(existingFrame){const old=existingFrame as Shape;const moved=Math.abs(old.position.x-x)>0.5||Math.abs(old.position.y-y)>0.5;const resized=old.width!==frameSize||old.height!==frameSize;if(moved||resized)await OBR.scene.items.updateItems([existingFrame],drafts=>{for(const draft of drafts){const shape=draft as unknown as Shape;shape.position={x,y};shape.width=frameSize;shape.height=frameSize;}});}else additions.push(frame);
   const existingText=markers.find(entry=>entry.id===textId);
   const textItem:Text={id:textId,lastModified:new Date().toISOString(),lastModifiedUserId:OBR.player.id,type:"TEXT",name:marker.name+" Condition Marker",visible:true,locked:true,createdUserId:OBR.player.id,zIndex:token.zIndex+2,position:{x,y},rotation:0,scale:{x:1,y:1},metadata:{[CONDITION_BADGE_KEY]:true,conditionId:marker.id,markerPart:"letter"},layer:"ATTACHMENT",attachedTo:itemId,disableHit:true,text:{plainText:marker.letter,richText:[{text:marker.letter}],type:"PLAIN",width:frameSize,height:frameSize,style:{fillColor:marker.color,fillOpacity:1,strokeColor:"#20252b",strokeOpacity:1,strokeWidth:1,textAlign:"CENTER",textAlignVertical:"MIDDLE",fontFamily:"Inter",fontSize,fontWeight:850,lineHeight:1,padding:0}}};
-  if(existingText){const old=existingText as Text,oldStyle=old.text?.style;const moved=Math.abs(old.position.x-x)>0.5||Math.abs(old.position.y-y)>0.5;const changed=old.text?.plainText!==marker.letter||oldStyle?.fillColor!==marker.color||oldStyle?.fontSize!==fontSize||old.text?.width!==frameSize||old.text?.height!==frameSize;if(moved||changed)await OBR.scene.items.updateItems([existingText],drafts=>{for(const draft of drafts){const text=draft as unknown as Text;text.position={x,y};text.text.plainText=marker.letter;text.text.richText=[{text:marker.letter}];text.text.width=frameSize;text.text.height=frameSize;text.text.style.fillColor=marker.color;text.text.style.fontSize=fontSize;text.text.style.textAlign="CENTER";text.text.style.textAlignVertical="MIDDLE";text.text.style.padding=0;}});}else await OBR.scene.items.addItems([textItem]);
+  if(existingText){const old=existingText as Text,oldStyle=old.text?.style;const moved=Math.abs(old.position.x-x)>0.5||Math.abs(old.position.y-y)>0.5;const changed=old.text?.plainText!==marker.letter||oldStyle?.fillColor!==marker.color||oldStyle?.fontSize!==fontSize||old.text?.width!==frameSize||old.text?.height!==frameSize;if(moved||changed)await OBR.scene.items.updateItems([existingText],drafts=>{for(const draft of drafts){const text=draft as unknown as Text;text.position={x,y};text.text.plainText=marker.letter;text.text.richText=[{text:marker.letter}];text.text.width=frameSize;text.text.height=frameSize;text.text.style.fillColor=marker.color;text.text.style.fontSize=fontSize;text.text.style.textAlign="CENTER";text.text.style.textAlignVertical="MIDDLE";text.text.style.padding=0;}});}else additions.push(textItem);
  }
+ if(additions.length)await OBR.scene.items.addItems(additions);
  const stale=markers.filter(marker=>!wantedIds.has(marker.id));if(stale.length)await OBR.scene.items.deleteItems(stale.map(marker=>marker.id));
 }
+let activeSaveQueue:Promise<void>=Promise.resolve();
+let activeWritePending=0;
+let lastActiveWriteAt=0;
+let displayWritePending=0;
+let expectedDisplayValue:boolean|null=null;
 async function saveActive(){
  if(!itemId)return;
- await OBR.scene.items.updateItems([itemId],drafts=>{for(const d of drafts){d.metadata??={};d.metadata[CONDITIONS_KEY]=active;}});
+ activeSaveQueue=activeSaveQueue.catch(error=>{console.error("Previous condition save failed",error);}).then(async()=>{
+  const snapshot=active.map(condition=>({...condition}));
+  activeWritePending++;lastActiveWriteAt=Date.now();
+  try{
+   await OBR.scene.items.updateItems([itemId],drafts=>{for(const d of drafts){d.metadata??={};d.metadata[CONDITIONS_KEY]=snapshot;}});
+   lastActiveWriteAt=Date.now();
+  }finally{activeWritePending--;}
+ });
+ await activeSaveQueue;
  await syncTokenBadge();status.textContent="Conditions saved and synced.";
 }
 async function toggle(c:PlayerCondition){
@@ -113,8 +128,8 @@ async function deleteCustom(c:PlayerCondition){
 }
 async function setShowOnToken(value:boolean){
  if(!itemId)return;showOnToken=value;render();
- try{await OBR.scene.items.updateItems([itemId],drafts=>{for(const d of drafts){d.metadata??={};d.metadata[CONDITION_DISPLAY_KEY]=showOnToken;}});await syncTokenBadge();status.textContent=showOnToken?"Condition markers are visible beside this token.":"Condition markers are hidden. Conditions are still saved.";}
- catch(error){showOnToken=!value;render();status.textContent="Could not update display setting.";console.error(error);}
+ try{displayWritePending++;expectedDisplayValue=value;await OBR.scene.items.updateItems([itemId],drafts=>{for(const d of drafts){d.metadata??={};d.metadata[CONDITION_DISPLAY_KEY]=value;}});await syncTokenBadge();status.textContent=showOnToken?"Condition markers are visible beside this token.":"Condition markers are hidden. Conditions are still saved.";}
+ catch(error){showOnToken=!value;render();status.textContent="Could not update display setting.";console.error(error);}finally{displayWritePending--;}
 }
 async function addCustom(name:string,color:string){
  const clean=name.trim(),id="custom-"+clean.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");if(!clean)return;
@@ -133,7 +148,18 @@ async function init(){
   custom=Array.isArray(saved)?saved as PlayerCondition[]:[];standardColors=savedColors&&typeof savedColors==="object"?savedColors as Record<string,string>:{};
   active=active.map(c=>{const standardDefault=standardDefaults.find(x=>x.id===c.id);return standardDefault?{...c,color:standardColors[c.id]||standardDefault.color}:({...c,color:custom.find(x=>x.id===c.id)?.color||c.color});});
   render();await syncTokenBadge();
-  OBR.scene.items.onChange(next=>{const current=next.find(i=>i.id===itemId);if(!current)return;const value=current.metadata?.[CONDITIONS_KEY];active=Array.isArray(value)?value as PlayerCondition[]:[];active=active.map(c=>{const base=standardDefaults.find(x=>x.id===c.id);return base?{...c,color:standardColors[c.id]||base.color}:{...c,color:custom.find(x=>x.id===c.id)?.color||c.color};});showOnToken=current.metadata?.[CONDITION_DISPLAY_KEY]===true;render();void syncTokenBadge();});
+  OBR.scene.items.onChange(next=>{
+   const current=next.find(i=>i.id===itemId);if(!current)return;
+   const incoming=current.metadata?.[CONDITIONS_KEY];
+   const incomingActive=Array.isArray(incoming)?incoming as PlayerCondition[]:[];
+   const sameAsLocal=JSON.stringify(incomingActive)===JSON.stringify(active);
+   if(!activeWritePending&&!(Date.now()-lastActiveWriteAt<700&&!sameAsLocal)){
+    active=incomingActive.map(c=>{const base=standardDefaults.find(x=>x.id===c.id);return base?{...c,color:standardColors[c.id]||base.color}:{...c,color:custom.find(x=>x.id===c.id)?.color||c.color};});
+   }
+   const incomingDisplay=current.metadata?.[CONDITION_DISPLAY_KEY]===true;
+   if(!displayWritePending||incomingDisplay===expectedDisplayValue)showOnToken=incomingDisplay;
+   render();void syncTokenBadge();
+  });
   OBR.scene.onMetadataChange(next=>{const value=next[CUSTOM_CONDITIONS_KEY],colors=next[STANDARD_CONDITION_COLORS_KEY];custom=Array.isArray(value)?value as PlayerCondition[]:[];standardColors=colors&&typeof colors==="object"?colors as Record<string,string>:{};active=active.map(c=>{const base=standardDefaults.find(x=>x.id===c.id);return base?{...c,color:standardColors[c.id]||base.color}:{...c,color:custom.find(x=>x.id===c.id)?.color||c.color};});render();void syncTokenBadge();});
  });
 }
