@@ -36,18 +36,13 @@ export async function prepareTurnOverlay(){
  try{await OBR.modal.close(OVERLAY_MODAL_ID);}catch{/* Remove any legacy modal. */}
  if(popoverOpen)return opening??Promise.resolve();
  popoverOpen=true;
- const [viewportWidth,viewportHeight]=await Promise.all([
-  OBR.viewport.getWidth(),
-  OBR.viewport.getHeight()
- ]);
- // Popover anchors use screen coordinates, while viewport dimensions are
- // expressed in viewport coordinates. Convert the viewport center first.
- const center=await OBR.viewport.transformPoint({
-  x:viewportWidth/2,
-  y:viewportHeight/2
- });
- const left=Math.round(center.x);
- const top=Math.round(center.y);
+ // Popover anchorPosition is relative to the Owlbear interface, not the
+ // scene's world-coordinate system. Use the extension frame's screen size
+ // directly; viewport.getWidth()/getHeight() are scene viewport dimensions.
+ const screenWidth=window.innerWidth||1280;
+ const screenHeight=window.innerHeight||720;
+ const left=Math.round(screenWidth/2);
+ const top=Math.round(screenHeight/2);
  opening=OBR.popover.open({
   id:POPOVER_ID,
   url:overlayUrl(),
