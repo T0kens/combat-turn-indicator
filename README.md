@@ -1,9 +1,9 @@
-# Combat Turn Indicator — prototype 0.3.3
+# Combat Turn Indicator — prototype 0.3.4
 
 ## Features
 - Adds **Your Turn** and **End Turn** to the Character context menu.
 - Stores the active turn in shared Scene Metadata and displays a full-screen turn banner on every connected player's browser.
-- Adds a shared **Active Turn** marker to the active Character token using eight minimal cyan-blue corner segments with a tight fit.
+- Adds a shared **Active Turn** marker to the active Character token using four tight-fit cyan-blue corner brackets with rounded ends. The marker is drawn immediately when the active turn is started.
 - Removes the previous token's Active Turn marker when the turn changes or ends.
 - Reads the turn banner character name from the editable text label on the Owlbear token; falls back to the token item name when the label is blank.
 - Updates the turn banner on every connected player's browser when the token label is edited.
