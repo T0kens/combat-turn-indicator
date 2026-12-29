@@ -36,7 +36,10 @@ export async function prepareTurnOverlay(){
  try{await OBR.modal.close(OVERLAY_MODAL_ID);}catch{/* Remove any legacy modal. */}
  if(popoverOpen)return opening??Promise.resolve();
  popoverOpen=true;
- const left=Math.max(260,Math.round((window.innerWidth||1280)/2));
+ const viewportWidth=await OBR.viewport.getWidth();
+ const left=Number.isFinite(viewportWidth)&&viewportWidth>0
+  ?Math.round(viewportWidth/2)
+  :Math.round((window.innerWidth||1280)/2);
  opening=OBR.popover.open({
   id:POPOVER_ID,
   url:overlayUrl(),
