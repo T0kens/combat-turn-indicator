@@ -3,7 +3,7 @@ import {TURN_METADATA_KEY,isActiveTurn,type ActiveTurn,ITEM_ACTIVE_KEY} from "./
 import {registerContextMenu} from "./context-menu";
 import {clearTurnIfTokenWasDeleted} from "./turn-state";
 import {syncActiveTurnMarker} from "./active-turn-marker";
-import {openTurnOverlay,closeTurnOverlay,resetTurnOverlayState} from "./turn-overlay";
+import {openTurnOverlay,closeTurnOverlay,prepareTurnOverlay,disposeTurnOverlay} from "./turn-overlay";
 
 let offMeta:(()=>void)|undefined;
 let offItems:(()=>void)|undefined;
@@ -31,8 +31,9 @@ async function syncTokenFlags(previous:ActiveTurn|null,next:ActiveTurn|null){
 async function sceneReady(ready:boolean){
  offMeta?.();offItems?.();offMeta=undefined;offItems=undefined;
  if(!ready){
+  void syncActiveTurnMarker(activeTurn,null);
   activeTurn=null;
-  resetTurnOverlayState();
+  void disposeTurnOverlay();
   return;
  }
  const meta=await OBR.scene.getMetadata();
@@ -43,8 +44,7 @@ async function sceneReady(ready:boolean){
   const nextTurn=isActiveTurn(next[TURN_METADATA_KEY])?next[TURN_METADATA_KEY] as ActiveTurn:null;
   const previousTurn=activeTurn;
   activeTurn=nextTurn;
-  // The initiating client starts the new marker optimistically. The shared
-  // metadata event also removes the previous marker; duplicate draws are deduped.
+  // Every client draws its own local marker from the shared turn state.
   void syncActiveTurnMarker(previousTurn,nextTurn);
   void syncTokenFlags(previousTurn,nextTurn);
   void syncOverlay(next);
@@ -54,6 +54,7 @@ async function sceneReady(ready:boolean){
 
 OBR.onReady(async()=>{
  await registerContextMenu();
+ void prepareTurnOverlay();
  OBR.scene.onReadyChange(ready=>void sceneReady(ready));
  if(await OBR.scene.isReady())await sceneReady(true);
 });

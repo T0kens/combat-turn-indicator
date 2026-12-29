@@ -6,32 +6,41 @@ import {ACTIVE_TURN_MARKER_KEY} from "./constants";
 const markerPrefix = "active-turn-corner-";
 const markerId = (tokenId: string) => `${markerPrefix}${tokenId}`;
 
-async function getMarkers(tokenId: string): Promise<Item[]> {
-  const attachments = await OBR.scene.items.getItemAttachments([tokenId]);
-  return attachments.filter(
-    (item) =>
-      item.metadata?.[ACTIVE_TURN_MARKER_KEY] === true ||
-      item.id.startsWith(markerPrefix),
-  );
-}
-
-async function removeMarker(tokenId: string) {
+async function removeLegacySharedMarker(tokenId: string) {
   try {
-    const markers = await getMarkers(tokenId);
-    if (markers.length) {
-      await OBR.scene.items.deleteItems(markers.map((item) => item.id));
+    const attachments = await OBR.scene.items.getItemAttachments([tokenId]);
+    const legacy = attachments.filter(item =>
+      item.metadata?.[ACTIVE_TURN_MARKER_KEY] === true ||
+      item.id.startsWith(markerPrefix)
+    );
+    if (legacy.length) {
+      await OBR.scene.items.deleteItems(legacy.map(item => item.id));
     }
   } catch (error) {
-    console.warn("Could not remove Active Turn marker", error);
+    console.warn("Could not remove legacy shared Active Turn marker", error);
   }
 }
 
-async function drawMarker(tokenId: string) {
-  // One scene query retrieves both the token and its deterministic marker ID.
-  const items = await OBR.scene.items.getItems([tokenId, markerId(tokenId)]);
-  const token = items.find((item) => item.id === tokenId);
+async function removeMarker(tokenId: string) {
+  const id = markerId(tokenId);
+  await Promise.all([
+    OBR.scene.local.deleteItems([id]).catch(() => undefined),
+    removeLegacySharedMarker(tokenId),
+  ]);
+}
+
+async function drawMarker(tokenId: string, suppliedToken?: Item) {
+  // Use the clicked Token immediately on the initiating client. Other clients
+  // resolve it from the shared scene after receiving the turn metadata.
+  const [tokenItems, localMarkers] = await Promise.all([
+    suppliedToken
+      ? Promise.resolve([suppliedToken])
+      : OBR.scene.items.getItems([tokenId]),
+    OBR.scene.local.getItems([markerId(tokenId)]),
+  ]);
+  const token = tokenItems.find(item => item.id === tokenId);
   if (!token) return;
-  const primary = items.find((item) => item.id === markerId(tokenId)) as Image | undefined;
+  const primary = localMarkers.find(item => item.id === markerId(tokenId)) as Image | undefined;
 
   const tokenImage = token as Partial<Image>;
   const dpi = tokenImage.grid?.dpi;
@@ -111,52 +120,45 @@ async function drawMarker(tokenId: string) {
     textItemType: "LABEL",
   };
 
+  // Local scene items render immediately for this player without waiting for
+  // a room-wide item write. Every connected player creates their own copy.
   if (primary) {
-    await OBR.scene.items.updateItems([primary], (drafts) => {
+    await OBR.scene.local.updateItems([primary], drafts => {
       Object.assign(drafts[0], marker);
-    });
+    }, true);
   } else {
-    await OBR.scene.items.addItems([marker]);
+    await OBR.scene.local.addItems([marker]);
   }
 
-  // Legacy marker cleanup is deliberately non-blocking; the new frame is
-  // already on the token before this compatibility sweep runs.
-  void getMarkers(tokenId).then(obsolete =>
-    OBR.scene.items.deleteItems(obsolete.filter(item=>item.id!==marker.id).map(item=>item.id))
-  ).catch(error=>console.warn("Could not clean legacy Active Turn markers",error));
+  // Remove marker objects created by versions before local rendering.
+  void removeLegacySharedMarker(tokenId);
 }
 
 const pendingDraws = new Map<string, Promise<void>>();
 const completedDraws = new Set<string>();
-function drawMarkerOnce(turn:ActiveTurn):Promise<void>{
-  const key=`${turn.tokenId}:${turn.updatedAt}`;
-  if(completedDraws.has(key))return Promise.resolve();
-  const pending=pendingDraws.get(key);
-  if(pending)return pending;
-  const task=drawMarker(turn.tokenId).then(()=>{
-    completedDraws.add(key);
-  }).finally(()=>pendingDraws.delete(key));
-  pendingDraws.set(key,task);
+
+function drawMarkerOnce(turn: ActiveTurn, token?: Item): Promise<void> {
+  const key = `${turn.tokenId}:${turn.updatedAt}`;
+  if (completedDraws.has(key)) return Promise.resolve();
+  const pending = pendingDraws.get(key);
+  if (pending) return pending;
+  const task = drawMarker(turn.tokenId, token)
+    .then(() => { completedDraws.add(key); })
+    .finally(() => pendingDraws.delete(key));
+  pendingDraws.set(key, task);
   return task;
 }
 
-/** Only the turn initiator mutates shared marker items; drawing is deduplicated. */
+/** Each player renders a local marker from the same shared Active Turn state. */
 export function syncActiveTurnMarker(
   previous: ActiveTurn | null,
   next: ActiveTurn | null,
+  token?: Item,
 ): Promise<void> {
-  // The new-turn owner creates the next marker. On End Turn, any connected
-  // client may remove the old marker so ending a turn from another player's
-  // device cannot leave the frame behind.
-  const isInitiator=next
-    ? next.updatedBy===OBR.player.id
-    : true;
-  if(!isInitiator)return Promise.resolve();
-
-  const tasks:Promise<unknown>[]=[];
-  if(previous?.tokenId&&(!next||previous.tokenId!==next.tokenId||previous.updatedBy!==next.updatedBy)){
+  const tasks: Promise<unknown>[] = [];
+  if (previous?.tokenId && (!next || previous.tokenId !== next.tokenId)) {
     tasks.push(removeMarker(previous.tokenId));
   }
-  if(next)tasks.push(drawMarkerOnce(next));
-  return Promise.all(tasks).then(()=>undefined);
+  if (next) tasks.push(drawMarkerOnce(next, token));
+  return Promise.all(tasks).then(() => undefined);
 }

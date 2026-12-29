@@ -24,7 +24,7 @@ export async function activateTurn(item:Item){
 
   // Optimistic local feedback: start visual work before any shared-scene request.
   void openTurnOverlay(turn);
-  void syncActiveTurnMarker(null,turn);
+  void syncActiveTurnMarker(null,turn,item);
 
   // Publish the turn immediately. Token flags are synchronized asynchronously
   // by the background listener so they cannot delay the visual response.

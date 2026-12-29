@@ -8,6 +8,7 @@ const image=document.querySelector<HTMLImageElement>("#character-image")!;
 const name=document.querySelector<HTMLElement>("#character-name")!;
 const conditions=document.querySelector<HTMLElement>("#turn-conditions")!;
 const params=new URLSearchParams(window.location.search);
+const OVERLAY_CHANNEL="combat-turn-indicator/turn-overlay";
 const initialTokenId=params.get("tokenId");
 const initialName=params.get("name");
 const initialImage=params.get("imageUrl");
@@ -67,8 +68,27 @@ async function refreshToken(tokenId:string,fallback:string,version:number){
 }
 
 OBR.onReady(()=>{
- // Register listeners first. A slow initial metadata read must not delay the card.
+ // Register listeners before announcing readiness to the background iframe.
  OBR.scene.onMetadataChange(meta=>void refresh(meta));
+ OBR.broadcast.onMessage(OVERLAY_CHANNEL,event=>{
+  const message=event.data as {type?:string;turn?:{tokenId:string;name:string;imageUrl?:string}};
+  if(message.type==="HIDE"){
+   refreshVersion++;
+   currentTokenId=null;
+   root.classList.add("is-hidden");
+   return;
+  }
+  if(message.type==="SHOW"&&message.turn){
+   const turn=message.turn;
+   currentTokenId=turn.tokenId;
+   currentFallback=turn.name||"Unknown Character";
+   const version=++refreshVersion;
+   renderConditions([]);
+   paintSnapshot(currentFallback,turn.imageUrl||null);
+   void refreshToken(currentTokenId,currentFallback,version);
+  }
+ });
+ void OBR.broadcast.sendMessage(OVERLAY_CHANNEL,{type:"READY"},{destination:"LOCAL"});
  OBR.scene.items.onChange(items=>{
   const current=refreshVersion;
   const tokenId=currentTokenId;
@@ -79,6 +99,5 @@ OBR.onReady(()=>{
    renderConditions(item.metadata?.[CONDITIONS_KEY]);
   }
  });
- if(!initialTokenId)void refresh();
- else void refreshToken(initialTokenId,initialName||"Unknown Character",++refreshVersion);
+ if(initialTokenId)void refreshToken(initialTokenId,initialName||"Unknown Character",++refreshVersion);
 });
