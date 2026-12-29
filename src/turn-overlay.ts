@@ -50,6 +50,7 @@ export async function prepareTurnOverlay() {
     fullScreen: true,
     hideBackdrop: true,
     hidePaper: true,
+    disablePointerEvents: true,
   }).catch(error => {
     overlayOpen = false;
     overlayReady = false;
