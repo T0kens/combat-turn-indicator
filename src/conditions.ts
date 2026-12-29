@@ -50,7 +50,7 @@ function makeOption(c:PlayerCondition,kind:"standard"|"custom"){
  return wrapper;
 }
 function render(){
- el<HTMLElement>("character-name").textContent=characterName;el<HTMLElement>("active-count").textContent=String(active.length);
+ el<HTMLElement>("character-name").textContent=characterName;el<HTMLElement>("active-count").textContent=String(active.length);el<HTMLButtonElement>("clear-conditions").disabled=active.length===0;
  el<HTMLInputElement>("show-on-token").checked=showOnToken;
  const a=el<HTMLDivElement>("active-list");a.replaceChildren();
  if(!active.length){const p=document.createElement("p");p.className="empty";p.textContent="No active conditions.";a.append(p);}
@@ -117,6 +117,14 @@ async function saveActive(){
 async function toggle(c:PlayerCondition){
  active=active.some(x=>x.id===c.id)?active.filter(x=>x.id!==c.id):[...active,{...c}];render();
  try{await saveActive();}catch(error){status.textContent="Could not save. Check your permission.";console.error(error);}
+}
+async function clearAllConditions(){
+ if(active.length===0)return;
+ const count=active.length;
+ if(!window.confirm("Clear all "+count+" active condition"+(count===1?"":"s")+" from this character?"))return;
+ active=[];render();
+ try{await saveActive();status.textContent="All conditions cleared and synced.";}
+ catch(error){status.textContent="Could not clear conditions. Check your permission.";console.error(error);}
 }
 async function saveStandardColors(){
  await OBR.scene.setMetadata({[STANDARD_CONDITION_COLORS_KEY]:standardColors});
@@ -185,6 +193,7 @@ async function init(){
  });
 }
 el<HTMLButtonElement>("close").addEventListener("click",()=>void OBR.modal.close(CONDITION_MODAL_ID));
+el<HTMLButtonElement>("clear-conditions").addEventListener("click",()=>void clearAllConditions());
 el<HTMLInputElement>("show-on-token").addEventListener("change",event=>void setShowOnToken((event.currentTarget as HTMLInputElement).checked));
 el<HTMLInputElement>("condition-search").addEventListener("input",event=>{conditionSearch=(event.currentTarget as HTMLInputElement).value;render();const search=el<HTMLInputElement>("condition-search");search.focus();search.setSelectionRange(search.value.length,search.value.length);});
 document.addEventListener("keydown",event=>{if(event.key==="/"&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!(event.target instanceof HTMLInputElement)&&!(event.target instanceof HTMLTextAreaElement)){event.preventDefault();el<HTMLInputElement>("condition-search").focus();}if(event.key==="Escape"&&document.activeElement===el<HTMLInputElement>("condition-search")){el<HTMLInputElement>("condition-search").value="";conditionSearch="";render();}});
