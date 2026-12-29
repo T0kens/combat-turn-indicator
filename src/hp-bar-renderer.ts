@@ -1,5 +1,5 @@
-import OBR, { buildLabel } from "@owlbear-rodeo/sdk";
-import type { Item, Label } from "@owlbear-rodeo/sdk";
+import OBR, { buildLabel, buildShape, buildText } from "@owlbear-rodeo/sdk";
+import type { Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -37,30 +37,60 @@ function baseLabel(id: string, token: Item, x: number, y: number, zOffset = 20) 
     .visible(true)
     .disableHit(true)
     .disableAutoZIndex(true)
-    // Keep labels upright but let their dimensions follow the token's scale.
+    // Keep screen-space Labels upright; their dimensions do not inherit token scale.
     .disableAttachmentBehavior(["ROTATION"])
     .zIndex(token.zIndex + zOffset);
 }
 
-function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string, value: string): Label {
-  return baseLabel(id, token, x, y, 21)
-    .name("Combat Stat Indicator")
+function makeCircle(id: string, token: Item, x: number, y: number, size: number, color: string, value: string): [Shape, Text] {
+  const attachment = ["ROTATION", "SCALE"] as const;
+  const background = buildShape()
+    .id(`${id}-bg`)
+    .name("Combat Stat Indicator Background")
+    .shapeType("CIRCLE")
+    .width(size)
+    .height(size)
+    .fillColor(color)
+    .fillOpacity(OPACITY.indicator)
+    .strokeColor(color)
+    .strokeOpacity(0)
+    .strokeWidth(0)
+    .position({ x, y })
+    .attachedTo(token.id)
+    .disableAttachmentBehavior([...attachment])
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .locked(true)
+    .visible(true)
+    .layer("ATTACHMENT")
+    .zIndex(token.zIndex + 21)
+    .build();
+  const text = buildText()
+    .id(`${id}-value`)
+    .name("Combat Stat Indicator Value")
     .plainText(value)
     .width(size)
     .height(size)
     .padding(0)
     .fontFamily("Roboto")
-    // Scale the bubble text directly with its token-relative diameter.
     .fontSize(Math.max(1, size * 0.48))
     .fontWeight(850)
     .textAlign("CENTER")
     .textAlignVertical("MIDDLE")
+    .lineHeight(1)
     .fillColor(COLORS.text)
     .fillOpacity(1)
-    .backgroundColor(color)
-    .backgroundOpacity(OPACITY.indicator)
-    .cornerRadius(999)
+    .position({ x, y })
+    .attachedTo(token.id)
+    .disableAttachmentBehavior([...attachment])
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .locked(true)
+    .visible(true)
+    .layer("ATTACHMENT")
+    .zIndex(token.zIndex + 22)
     .build();
+  return [background, text];
 }
 
 function makeBar(
@@ -185,8 +215,8 @@ async function renderHpBars(): Promise<void> {
   const tokens = await OBR.scene.items.getItems(tokenIds);
   const tokenById = new Map(tokens.map(token => [token.id, token]));
   const wanted = new Set<string>();
-  const additions: Label[] = [];
-  const updates: Array<{ old: Label; next: Label }> = [];
+  const additions: Item[] = [];
+  const updates: Array<{ old: Item; next: Item }> = [];
 
   const schedule = (next: Label) => {
     const oldItem = existing.get(next.id);
@@ -199,6 +229,30 @@ async function renderHpBars(): Promise<void> {
       void OBR.scene.local.deleteItems([next.id]);
       additions.push(next);
     }
+  };
+
+  const scheduleWorldItem = (next: Shape | Text) => {
+    const old = existing.get(next.id);
+    if (!old) {
+      additions.push(next);
+      return;
+    }
+    if (old.type !== next.type) {
+      void OBR.scene.local.deleteItems([next.id]);
+      additions.push(next);
+      return;
+    }
+    const changed = old.zIndex !== next.zIndex
+      || Math.abs(old.position.x - next.position.x) > 0.001
+      || Math.abs(old.position.y - next.position.y) > 0.001
+      || old.attachedTo !== next.attachedTo
+      || JSON.stringify(old.disableAttachmentBehavior) !== JSON.stringify(next.disableAttachmentBehavior)
+      || (old.type === "SHAPE" && next.type === "SHAPE" && (
+        (old as Shape).width !== next.width || (old as Shape).height !== next.height || (old as Shape).shapeType !== next.shapeType
+        || JSON.stringify((old as Shape).style) !== JSON.stringify(next.style)
+      ))
+      || (old.type === "TEXT" && next.type === "TEXT" && JSON.stringify((old as Text).text) !== JSON.stringify(next.text));
+    if (changed) updates.push({ old, next });
   };
 
   for (const tokenId of tokenIds) {
@@ -254,35 +308,40 @@ async function renderHpBars(): Promise<void> {
       }
     }
 
-    // AC and THP sit on the right side, directly above the HP bar.
+    // AC and THP are native world-space shape/text items, not screen-space Labels.
+    // Their dimensions are calculated from token bounds in world units; viewport zoom is never used.
     const indicators: Array<{ key: string; color: string }> = [];
     if (hasAc) indicators.push({ key: "ac", color: COLORS.ac });
     if (hasTemp) indicators.push({ key: "temp", color: COLORS.temp });
 
     if (indicators.length) {
-      // Keep AC/THP bubbles proportional to the token at every zoom level.
-      // Do not clamp to a fixed screen-pixel size: that makes them appear to resize independently.
-      const size = Math.max(1, Math.min(tokenScreenWidth, tokenScreenHeight) * 0.29);
+      const size = Math.max(1, Math.min(bounds.width, bounds.height) * 0.29);
       const gap = size * 0.16;
-      const rightInset = tokenScreenWidth * 0.04;
+      const rightInset = bounds.width * 0.04;
       const groupWidth = indicators.length * size + (indicators.length - 1) * gap;
-      const firstCenterX = bounds.max.x - (rightInset + groupWidth - size / 2) / scale;
+      const firstCenterX = bounds.max.x - rightInset - groupWidth + size / 2;
       const circleGapAboveBar = size * 0.14;
       const circleY = hasHp
-        ? barY - (barHeight / 2 + circleGapAboveBar + size / 2) / scale
-        : bounds.max.y - (tokenScreenHeight * 0.04 + size / 2) / scale;
+        ? barY - (barHeight / (2 * scale) + circleGapAboveBar + size / 2)
+        : bounds.max.y - (bounds.height * 0.04 + size / 2);
 
       indicators.forEach((indicator, index) => {
         const id = displayId(tokenId, indicator.key);
-        wanted.add(id);
-        schedule(makeCircle(
+        const value = indicator.key === "ac"
+          ? String(exactStats?.ac ?? "")
+          : String(exactStats?.hp?.temporary ?? "");
+        const [background, text] = makeCircle(
           id, token,
-          firstCenterX + index * (size + gap) / scale,
+          firstCenterX + index * (size + gap),
           circleY,
           size,
           indicator.color,
-          indicator.key === "ac" ? String(exactStats?.ac ?? "") : String(exactStats?.hp?.temporary ?? "")
-        ));
+          value
+        );
+        wanted.add(background.id);
+        wanted.add(text.id);
+        scheduleWorldItem(background);
+        scheduleWorldItem(text);
       });
     }
   }
@@ -293,11 +352,7 @@ async function renderHpBars(): Promise<void> {
 
   for (const { old, next } of updates) {
     await OBR.scene.local.updateItems([old], drafts => {
-      const draft = drafts[0] as unknown as Label;
-      draft.position = next.position;
-      draft.zIndex = next.zIndex;
-      draft.text = next.text;
-      draft.style = next.style;
+      Object.assign(drafts[0] as unknown as Item, next);
     });
   }
   if (additions.length) await OBR.scene.local.addItems(additions);
