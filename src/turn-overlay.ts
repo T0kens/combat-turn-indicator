@@ -36,19 +36,25 @@ export async function prepareTurnOverlay(){
  try{await OBR.modal.close(OVERLAY_MODAL_ID);}catch{/* Remove any legacy modal. */}
  if(popoverOpen)return opening??Promise.resolve();
  popoverOpen=true;
- const viewportWidth=await OBR.viewport.getWidth();
+ const [viewportWidth,viewportHeight]=await Promise.all([
+  OBR.viewport.getWidth(),
+  OBR.viewport.getHeight()
+ ]);
  const left=Number.isFinite(viewportWidth)&&viewportWidth>0
   ?Math.round(viewportWidth/2)
   :Math.round((window.innerWidth||1280)/2);
+ const top=Number.isFinite(viewportHeight)&&viewportHeight>0
+  ?Math.round(viewportHeight/2)
+  :Math.round((window.innerHeight||720)/2);
  opening=OBR.popover.open({
   id:POPOVER_ID,
   url:overlayUrl(),
   width:540,
   height:150,
   anchorReference:"POSITION",
-  anchorPosition:{left,top:54},
-  anchorOrigin:{horizontal:"CENTER",vertical:"TOP"},
-  transformOrigin:{horizontal:"CENTER",vertical:"TOP"},
+  anchorPosition:{left,top},
+  anchorOrigin:{horizontal:"CENTER",vertical:"CENTER"},
+  transformOrigin:{horizontal:"CENTER",vertical:"CENTER"},
   hidePaper:true,
   disableClickAway:true
  }).catch(error=>{
