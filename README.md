@@ -1,4 +1,4 @@
-# Combat Turn Indicator — prototype 0.4.4
+# Combat Turn Indicator — prototype 0.4.5
 
 ## Features
 - Adds **Your Turn** and **End Turn** to the Character context menu.
