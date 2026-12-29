@@ -87,7 +87,8 @@ function makeText(
     .height(Math.max(0.001, height))
     .padding(0)
     .fontFamily("Roboto")
-    .fontSize(Math.max(1, fontSize))
+    // Keep font size proportional to its world-space text box, as in the tested prototype.
+    .fontSize(fontSize)
     .fontWeight(850)
     .textAlign("CENTER")
     .textAlignVertical("MIDDLE")
@@ -225,7 +226,7 @@ async function renderHpBars(): Promise<void> {
     const barWidth = tokenWidth * 0.78;
     const barHeight = tokenHeight * 0.075;
     const barBottomInset = tokenHeight * 0.035;
-    const tokenCenter = token.position;
+    const tokenCenter = bounds.center;
     const barY = tokenCenter.y + tokenHeight / 2 - barBottomInset - barHeight / 2;
     const badgeSize = minDimension * 0.2;
     const badgeGap = minDimension * 0.035;
@@ -258,15 +259,16 @@ async function renderHpBars(): Promise<void> {
         const textId = displayId(tokenId, "hp-value");
         schedule(makeText(
           textId, token, trackPosition.x, trackPosition.y,
-          barWidth, barHeight, barHeight * 0.9,
+          barWidth, barHeight, barHeight * 0.48,
           `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33
         ));
       }
     }
 
     const indicators: Array<{ key: "ac" | "temp"; color: string; value: string }> = [];
-    if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(exactStats?.ac ?? "") });
+    // Build from left to right: THP first, AC last (rightmost).
     if (hasTemp) indicators.push({ key: "temp", color: COLORS.temp, value: String(exactStats?.hp?.temporary ?? "") });
+    if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(exactStats?.ac ?? "") });
 
     if (indicators.length) {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;
