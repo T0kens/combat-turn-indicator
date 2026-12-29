@@ -1,5 +1,5 @@
 import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
-import type { Image, Item, Label, Shape } from "@owlbear-rodeo/sdk";
+import type { Item, Label, Shape } from "@owlbear-rodeo/sdk";
 
 const PREFIX = "combat-turn-indicator-hp-prototype-";
 
@@ -301,38 +301,33 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     OBR.notification.show("Stage 4 requires one Character image token.", "WARNING");
     return;
   }
-  const image = token as Image;
-  const dpi = image.grid?.dpi;
-  const pixelWidth = image.image?.width;
-  const pixelHeight = image.image?.height;
+  // Match the proven geometry strategy in hp-bar-renderer: use Owlbear's
+  // world-space bounds and absolute world positions. Do not manually apply
+  // token scale/rotation to offsets because attached items inherit transforms.
+  const bounds = await OBR.scene.items.getItemBounds([token.id]);
   if (
-    typeof dpi !== "number" || dpi <= 0 ||
-    typeof pixelWidth !== "number" || pixelWidth <= 0 ||
-    typeof pixelHeight !== "number" || pixelHeight <= 0 ||
-    !Number.isFinite(token.scale.x) || !Number.isFinite(token.scale.y)
+    !Number.isFinite(bounds.width) || bounds.width <= 0 ||
+    !Number.isFinite(bounds.height) || bounds.height <= 0 ||
+    !Number.isFinite(bounds.center.x) || !Number.isFinite(bounds.center.y)
   ) {
-    OBR.notification.show("Stage 4 stopped: token image dimensions or grid DPI are unavailable.", "WARNING");
+    OBR.notification.show("Stage 4 stopped: Owlbear returned invalid token bounds.", "WARNING");
     return;
   }
-  const tokenWidth = pixelWidth / dpi;
-  const tokenHeight = pixelHeight / dpi;
-  if (!Number.isFinite(tokenWidth) || !Number.isFinite(tokenHeight) || tokenWidth <= 0 || tokenHeight <= 0) {
-    OBR.notification.show("Stage 4 stopped: invalid token base dimensions.", "WARNING");
-    return;
-  }
+  const tokenWidth = bounds.width;
+  const tokenHeight = bounds.height;
+  const tokenCenter = bounds.center;
   await removeDiagnosticsForToken(token.id);
 
-  const radians = token.rotation * Math.PI / 180;
-  const toWorld = (localX: number, localY: number) => ({
-    x: token.position.x + localX * token.scale.x * Math.cos(radians) - localY * token.scale.y * Math.sin(radians),
-    y: token.position.y + localX * token.scale.x * Math.sin(radians) + localY * token.scale.y * Math.cos(radians)
+  const worldPosition = (x: number, y: number) => ({
+    x: tokenCenter.x + x,
+    y: tokenCenter.y + y
   });
   const makeId = (part: string) => PREFIX + "stage4-" + part + "-" + token.id;
   const makeShapeItem = (
     part: string, x: number, y: number, width: number, height: number,
     color: string, opacity: number, z: number, circle = false
   ): Shape => {
-    const position = toWorld(x, y);
+    const position = worldPosition(x, y);
     return buildShape()
       .id(makeId(part))
       .name("HP Layout Prototype - " + part)
@@ -358,7 +353,7 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     part: string, x: number, y: number, width: number, height: number,
     fontSize: number, value: string, z: number
   ): Label => {
-    const position = toWorld(x, y);
+    const position = worldPosition(x, y);
     return buildLabel()
       .id(makeId(part))
       .name("HP Layout Prototype - " + part)
