@@ -276,14 +276,15 @@ async function renderHpBars(): Promise<void> {
     const hasAc = role === "GM" && exactStats?.ac !== null && exactStats?.ac !== undefined;
     const hasTemp = role === "GM" && !!exactStats?.hp && exactStats.hp.temporary > 0;
 
-    // Match the tested prototype: derive both size and placement directly from world bounds.
-    const barWidth = tokenWidth * 0.78;
-    const barHeight = tokenHeight * 0.075;
-    const barBottomInset = tokenHeight * 0.035;
+    // Use the AC badge diameter as the single size unit for the HP display.
+    // AC itself is intentionally unchanged: its diameter remains minDimension * 0.2.
+    const badgeSize = minDimension * 0.2;
+    const barWidth = badgeSize * 3.9;
+    const barHeight = badgeSize * 0.375;
+    const barBottomInset = badgeSize * 0.175;
     const tokenCenter = bounds.center;
     const barY = bounds.max.y - barBottomInset - barHeight / 2;
-    const badgeSize = minDimension * 0.2;
-    const badgeGap = minDimension * 0.035;
+    const badgeGap = badgeSize * 0.175;
     const rightInset = tokenWidth * 0.045;
 
     if (hasHp) {
