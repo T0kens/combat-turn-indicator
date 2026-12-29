@@ -1,5 +1,5 @@
-import OBR, { buildLabel, buildShape, buildText } from "@owlbear-rodeo/sdk";
-import type { Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
+import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
+import type { Item, Label, Shape } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -55,45 +55,6 @@ function makeShape(
     .shapeType(shapeType)
     .fillColor(color)
     .fillOpacity(opacity)
-    .strokeOpacity(0)
-    .strokeWidth(0)
-    .build();
-}
-
-function makeHpValueText(
-  id: string,
-  token: Item,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  value: string,
-  zOffset: number
-): Text {
-  // HP value uses world-space Text, matching the tested token-attached prototype.
-  return buildText()
-    .id(id)
-    .name("Combat HP Value")
-    .position({ x, y })
-    .attachedTo(token.id)
-    .layer("ATTACHMENT")
-    .locked(true)
-    .visible(true)
-    .disableHit(true)
-    .disableAutoZIndex(true)
-    .zIndex(token.zIndex + zOffset)
-    .plainText(value)
-    .width(Math.max(0.001, width))
-    .height(Math.max(0.001, height))
-    .padding(0)
-    .fontFamily("Roboto")
-    .fontSize(Math.max(0.001, height * 0.48))
-    .fontWeight(850)
-    .textAlign("CENTER")
-    .textAlignVertical("MIDDLE")
-    .lineHeight(1)
-    .fillColor(COLORS.text)
-    .fillOpacity(1)
     .strokeOpacity(0)
     .strokeWidth(0)
     .build();
@@ -177,12 +138,6 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
       oldShape.height !== nextShape.height ||
       oldShape.shapeType !== nextShape.shapeType ||
       JSON.stringify(oldShape.style) !== JSON.stringify(nextShape.style);
-  }
-
-  if (oldItem.type === "TEXT" && nextItem.type === "TEXT") {
-    const oldText = oldItem as Text;
-    const nextText = nextItem as Text;
-    return JSON.stringify(oldText.text) !== JSON.stringify(nextText.text);
   }
 
   if (oldItem.type === "LABEL" && nextItem.type === "LABEL") {
@@ -276,12 +231,12 @@ async function renderHpBars(): Promise<void> {
     const hasAc = role === "GM" && exactStats?.ac !== null && exactStats?.ac !== undefined;
     const hasTemp = role === "GM" && !!exactStats?.hp && exactStats.hp.temporary > 0;
 
-    // Use the AC badge diameter as the single size unit for the HP display.
-    // AC itself is intentionally unchanged: its diameter remains minDimension * 0.2.
+    // Keep the HP bar proportional to each token dimension.
+    // The badge diameter remains unchanged and still uses the shorter token dimension.
+    const barWidth = tokenWidth * 0.78;
+    const barHeight = tokenHeight * 0.075;
+    const barBottomInset = tokenHeight * 0.035;
     const badgeSize = minDimension * 0.2;
-    const barWidth = badgeSize * 3.9;
-    const barHeight = badgeSize * 0.375;
-    const barBottomInset = badgeSize * 0.175;
     const tokenCenter = bounds.center;
     const barY = bounds.max.y - barBottomInset - barHeight / 2;
     const badgeGap = badgeSize * 0.175;
@@ -312,10 +267,10 @@ async function renderHpBars(): Promise<void> {
       // Exact HP is GM-only; player clients only receive the percentage used by the fill.
       if (role === "GM" && exactStats?.hp) {
         const textId = displayId(tokenId, "hp-value");
-        schedule(makeHpValueText(
+        schedule(makeText(
           textId, token, trackPosition.x, trackPosition.y,
-          barWidth, barHeight,
-          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33
+          barWidth, barHeight, barHeight * 0.48,
+          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33, scale
         ));
       }
     }
