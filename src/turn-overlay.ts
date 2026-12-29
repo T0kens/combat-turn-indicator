@@ -42,10 +42,11 @@ export async function prepareTurnOverlay(){
  // Popover anchorPosition is relative to the Owlbear interface, not the
  // scene's world-coordinate system. Use the extension frame's screen size
  // directly; viewport.getWidth()/getHeight() are scene viewport dimensions.
- // Use the actual display's screen width. The background extension frame's
- // innerWidth can be narrower than the Owlbear canvas and anchors the card left.
- const screenWidth=window.screen?.width||window.innerWidth||1280;
- const left=Math.round(screenWidth/2);
+ // Use the Owlbear interface frame's width, not the physical monitor width.
+ // Popover anchorPosition is measured in interface pixels; screen.width can
+ // exceed the Owlbear content area and cause the anchor to be clamped left.
+ const interfaceWidth=window.innerWidth||1280;
+ const left=Math.round(interfaceWidth/2);
  // Place the 150px popover center so its top edge begins at 48px,
  // leaving a 12px gap below the standard 36px top toolbar.
  const top=48+75;
