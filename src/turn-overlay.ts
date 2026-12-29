@@ -1,66 +1,79 @@
 import OBR from "@owlbear-rodeo/sdk";
-import {OVERLAY_MODAL_ID,CONDITIONS_KEY,type ActiveTurn,type PlayerCondition} from "./constants";
-import {getTokenDisplayName} from "./token-name";
+import {OVERLAY_MODAL_ID,type ActiveTurn} from "./constants";
 
-// Use Owlbear's native notification system instead of an iframe or modal.
-// Native notifications do not create a layer over the scene, so map input
-// remains available while the turn message is visible.
-let notificationId:string|undefined;
-let currentTurnKey:string|undefined;
-let notificationQueue:Promise<void>=Promise.resolve();
+const OVERLAY_CHANNEL="combat-turn-indicator/turn-overlay";
+const POPOVER_ID="com.example.combat-turn-indicator/your-turn-card";
+let popoverOpen=false;
+let popoverReady=false;
+let pendingTurn:ActiveTurn|null=null;
+let opening:Promise<void>|null=null;
+let listenerRegistered=false;
 
-function enqueue(task:()=>Promise<void>):Promise<void>{
-  notificationQueue=notificationQueue.then(task,task);
-  return notificationQueue;
+function overlayUrl(){
+ return new URL("overlay.html",window.location.href).toString();
 }
 
-async function closeLegacyOverlay(){
-  try{
-    await OBR.modal.close(OVERLAY_MODAL_ID);
-  }catch{
-    // No legacy modal is expected after the v0.5.7 safety hotfix.
-  }
+function sendOverlayMessage(type:"SHOW"|"HIDE",turn?:ActiveTurn){
+ void OBR.broadcast.sendMessage(OVERLAY_CHANNEL,{type,turn},{destination:"LOCAL"})
+  .catch(error=>console.warn("Could not update Your Turn card",error));
 }
 
+function registerOverlayListener(){
+ if(listenerRegistered)return;
+ listenerRegistered=true;
+ OBR.broadcast.onMessage(OVERLAY_CHANNEL,event=>{
+  const message=event.data as {type?:string};
+  if(message.type!=="READY")return;
+  popoverReady=true;
+  if(pendingTurn)sendOverlayMessage("SHOW",pendingTurn);
+  else sendOverlayMessage("HIDE");
+ });
+}
+
+/** Prepare a small anchored popover, never a full-screen modal. */
 export async function prepareTurnOverlay(){
-  // Close only a legacy v0.5.6 modal. Do not enqueue a notification close here:
-  // sceneReady may already have queued the current turn notification.
-  await closeLegacyOverlay();
+ registerOverlayListener();
+ try{await OBR.modal.close(OVERLAY_MODAL_ID);}catch{/* Remove any legacy modal. */}
+ if(popoverOpen)return opening??Promise.resolve();
+ popoverOpen=true;
+ const left=Math.max(260,Math.round((window.innerWidth||1280)/2));
+ opening=OBR.popover.open({
+  id:POPOVER_ID,
+  url:overlayUrl(),
+  width:540,
+  height:150,
+  anchorReference:"POSITION",
+  anchorPosition:{left,top:54},
+  anchorOrigin:{horizontal:"CENTER",vertical:"TOP"},
+  transformOrigin:{horizontal:"CENTER",vertical:"TOP"},
+  hidePaper:true,
+  disableClickAway:true
+ }).catch(error=>{
+  popoverOpen=false;
+  popoverReady=false;
+  console.warn("Could not prepare Your Turn card",error);
+ }).finally(()=>{opening=null;});
+ await opening;
 }
 
-export function openTurnOverlay(turn:ActiveTurn):Promise<void>{
-  const turnKey=`${turn.tokenId}:${turn.updatedAt}:${turn.updatedBy}`;
-  return enqueue(async()=>{
-    const items=await OBR.scene.items.getItems([turn.tokenId]);
-    const characterName=getTokenDisplayName(items[0],turn.name?.trim()||"Unknown Character");
-    const stored=items[0]?.metadata?.[CONDITIONS_KEY];
-    const conditions=Array.isArray(stored)?stored as PlayerCondition[]:[];
-    const conditionKey=conditions.map(condition=>`${condition.id}:${condition.icon}:${condition.name}`).join("|");
-    const notificationKey=`${turnKey}:${characterName}:${conditionKey}`;
-    if(currentTurnKey===notificationKey)return;
-    if(notificationId){
-      try{await OBR.notification.close(notificationId);}catch{/* It may have auto-dismissed. */}
-      notificationId=undefined;
-    }
-    const visibleConditions=conditions.slice(0,4).map(condition=>`${condition.icon?.trim()||"•"} ${condition.name}`).join(", ");
-    const overflow=conditions.length>4?` +${conditions.length-4} more`:"";
-    const details=conditions.length?` · ${visibleConditions}${overflow}`:"";
-    notificationId=await OBR.notification.show(`⚔ YOUR TURN — ${characterName}${details}`,"INFO");
-    currentTurnKey=notificationKey;
-  });
+export async function openTurnOverlay(turn:ActiveTurn){
+ pendingTurn=turn;
+ await prepareTurnOverlay();
+ if(popoverReady)sendOverlayMessage("SHOW",turn);
 }
 
-export function closeTurnOverlay():Promise<void>{
-  return enqueue(async()=>{
-    currentTurnKey=undefined;
-    if(notificationId){
-      try{await OBR.notification.close(notificationId);}catch{/* It may have auto-dismissed. */}
-      notificationId=undefined;
-    }
-  });
+export async function closeTurnOverlay(){
+ pendingTurn=null;
+ if(popoverReady)sendOverlayMessage("HIDE");
 }
 
 export async function disposeTurnOverlay(){
-  await closeTurnOverlay();
-  await closeLegacyOverlay();
+ pendingTurn=null;
+ popoverReady=false;
+ if(!popoverOpen)return;
+ popoverOpen=false;
+ try{await OBR.popover.close(POPOVER_ID);}catch(error){
+  console.warn("Could not close Your Turn card",error);
+ }
+ try{await OBR.modal.close(OVERLAY_MODAL_ID);}catch{/* No legacy modal remains. */}
 }

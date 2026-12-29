@@ -13,7 +13,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         background: resolve(process.cwd(), "index.html"),
-        conditions: resolve(process.cwd(), "conditions.html")
+        conditions: resolve(process.cwd(), "conditions.html"),
+        overlay: resolve(process.cwd(), "overlay.html")
       }
     }
   }

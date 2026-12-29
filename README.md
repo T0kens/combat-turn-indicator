@@ -1,12 +1,12 @@
-# Combat Turn Indicator — prototype 0.5.9
+# Combat Turn Indicator — prototype 0.6.0
 
 ## Features
 - Adds **Your Turn** and **End Turn** to the Character context menu.
-- Shows a native Owlbear notification when a turn starts, including the active character name and up to four active conditions. Condition changes on the active character refresh the notification. Turn state is synchronized through shared Scene Metadata so connected players receive the same alert.
+- Shows a compact **Your Turn** card in an anchored Owlbear popover, including the character portrait, name, and active Conditions. Clicking the portrait focuses the scene on that character. The card uses a small popover rather than a full-screen modal, leaving the rest of the map available for interaction.
+- Refreshes the card when the active character's label or Conditions change. Turn state is synchronized through shared Scene Metadata so connected players see the same turn.
 - Displays the **Active Turn** marker using one transparent SVG attachment containing four tight-fit cyan-blue corner brackets with rounded ends. Each player renders a local copy from the shared Active Turn state, avoiding a room-wide item write.
 - Removes the previous token's Active Turn marker when the turn changes or ends.
 - Reads the active character name from the editable text label on the Owlbear token; falls back to the token item name when the label is blank.
-- Uses the current token label when a turn notification is shown or refreshed.
 - Adds **Manage Conditions** to a Character's context menu.
 - Stores active conditions in that Character item's metadata, so conditions remain attached to the character.
 - Includes the 15 standard D&D 5e conditions and room-wide custom conditions, using familiar emoji icons for consistent cross-device display.
@@ -14,7 +14,7 @@
 - Condition changes are synchronized through Owlbear Rodeo scene updates, with serialized writes to avoid stale updates.
 - Token condition badges are placed from the token’s upper-right edge downward; badge frames and letters are created together to reduce partial rendering.
 - Optionally show or hide a condition badge attached to each Character token.
-- Uses Owlbear native notifications for turn alerts; it does not create an iframe, modal, or transparent overlay over the scene, so map interaction remains available.
+- Uses a bounded popover for the turn card and never opens a full-screen modal over the scene.
 
 ## Install the hosted extension
 Add this manifest URL to Owlbear Rodeo:
