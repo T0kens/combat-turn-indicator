@@ -1,4 +1,4 @@
-# Combat Turn Indicator — prototype 0.5.2
+# Combat Turn Indicator — prototype 0.5.3
 
 ## Features
 - Adds **Your Turn** and **End Turn** to the Character context menu.
@@ -15,6 +15,7 @@
 - Token condition badges are placed from the token’s upper-right edge downward; badge frames and letters are created together to reduce partial rendering.
 - Optionally show or hide a condition badge attached to each Character token.
 - Show all active conditions for the current character in the turn banner.
+- Click the character portrait on the Your Turn card to center the scene view on that token without changing the current zoom level.
 
 ## Install the hosted extension
 Add this manifest URL to Owlbear Rodeo:

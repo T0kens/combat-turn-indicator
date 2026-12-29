@@ -28,12 +28,42 @@ function renderConditions(value:unknown){
  conditions.classList.remove("is-hidden");
 }
 
+async function focusCurrentToken(){
+ const tokenId=currentTokenId;
+ if(!tokenId)return;
+ try{
+  const items=await OBR.scene.items.getItems([tokenId]);
+  if(!items.length){console.warn("Turn token is no longer in this scene.");return;}
+  const bounds=await OBR.scene.items.getItemBounds([tokenId]);
+  const scale=await OBR.viewport.getScale();
+  const viewportWidth=await OBR.viewport.getWidth();
+  const viewportHeight=await OBR.viewport.getHeight();
+  const width=viewportWidth/scale,height=viewportHeight/scale;
+  const halfWidth=width/2,halfHeight=height/2;
+  const center=bounds.center;
+  await OBR.viewport.animateToBounds({
+   min:{x:center.x-halfWidth,y:center.y-halfHeight},
+   max:{x:center.x+halfWidth,y:center.y+halfHeight},
+   width,height,center
+  });
+ }catch(error){console.warn("Could not focus the turn token",error);}
+}
+
 function paintSnapshot(displayName:string, imageUrl:string|null){
  name.textContent=displayName||"Unknown Character";
  if(imageUrl){image.src=imageUrl;image.classList.remove("is-hidden");}
  else{image.removeAttribute("src");image.classList.add("is-hidden");}
  root.classList.remove("is-hidden");
 }
+
+image.title="Focus this character on the scene";
+image.setAttribute("role","button");
+image.setAttribute("tabindex","0");
+image.setAttribute("aria-label","Focus this character token on the scene");
+image.addEventListener("click",()=>void focusCurrentToken());
+image.addEventListener("keydown",event=>{
+ if(event.key==="Enter"||event.key===" "){event.preventDefault();void focusCurrentToken();}
+});
 
 // Show the card immediately from the URL; do not wait for Owlbear metadata.
 if(initialTokenId)paintSnapshot(initialName||"Unknown Character",initialImage);
