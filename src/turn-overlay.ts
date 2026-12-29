@@ -40,9 +40,10 @@ export async function prepareTurnOverlay(){
  // scene's world-coordinate system. Use the extension frame's screen size
  // directly; viewport.getWidth()/getHeight() are scene viewport dimensions.
  const screenWidth=window.innerWidth||1280;
- const screenHeight=window.innerHeight||720;
  const left=Math.round(screenWidth/2);
- const top=Math.round(screenHeight/2);
+ // Keep the card top-centered, below Owlbear's top toolbar with a 12px gap.
+ // The toolbar occupies about 36px in the standard Owlbear layout.
+ const top=48;
  opening=OBR.popover.open({
   id:POPOVER_ID,
   url:overlayUrl(),
@@ -50,8 +51,8 @@ export async function prepareTurnOverlay(){
   height:150,
   anchorReference:"POSITION",
   anchorPosition:{left,top},
-  anchorOrigin:{horizontal:"CENTER",vertical:"CENTER"},
-  transformOrigin:{horizontal:"CENTER",vertical:"CENTER"},
+  anchorOrigin:{horizontal:"CENTER",vertical:"TOP"},
+  transformOrigin:{horizontal:"CENTER",vertical:"TOP"},
   hidePaper:true,
   disableClickAway:true
  }).catch(error=>{
