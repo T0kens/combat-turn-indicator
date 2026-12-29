@@ -1,5 +1,5 @@
-import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
-import type { Item, Label, Shape } from "@owlbear-rodeo/sdk";
+import OBR, { buildLabel, buildShape, buildText } from "@owlbear-rodeo/sdk";
+import type { Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -60,22 +60,20 @@ function makeShape(
     .build();
 }
 
-function makeBar(
+function makeHpValueText(
   id: string,
   token: Item,
   x: number,
   y: number,
   width: number,
   height: number,
-  color: string,
-  opacity: number,
-  zOffset: number,
-  viewportScale: number
-): Label {
-  // Labels are positioned in world space but sized in screen pixels.
-  return buildLabel()
+  value: string,
+  zOffset: number
+): Text {
+  // HP value uses world-space Text, matching the tested token-attached prototype.
+  return buildText()
     .id(id)
-    .name("Combat HP Bar")
+    .name("Combat HP Value")
     .position({ x, y })
     .attachedTo(token.id)
     .layer("ATTACHMENT")
@@ -83,18 +81,21 @@ function makeBar(
     .visible(true)
     .disableHit(true)
     .disableAutoZIndex(true)
-    .disableAttachmentBehavior(["ROTATION"])
     .zIndex(token.zIndex + zOffset)
-    .plainText(" ")
-    .width(Math.max(1, width * viewportScale))
-    .height(Math.max(1, height * viewportScale))
+    .plainText(value)
+    .width(Math.max(0.001, width))
+    .height(Math.max(0.001, height))
     .padding(0)
-    .fontSize(1)
-    .fillColor(color)
+    .fontFamily("Roboto")
+    .fontSize(Math.max(0.001, height * 0.48))
+    .fontWeight(850)
+    .textAlign("CENTER")
+    .textAlignVertical("MIDDLE")
+    .lineHeight(1)
+    .fillColor(COLORS.text)
     .fillOpacity(1)
-    .backgroundColor(color)
-    .backgroundOpacity(opacity)
-    .cornerRadius(999)
+    .strokeOpacity(0)
+    .strokeWidth(0)
     .build();
 }
 
@@ -176,6 +177,12 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
       oldShape.height !== nextShape.height ||
       oldShape.shapeType !== nextShape.shapeType ||
       JSON.stringify(oldShape.style) !== JSON.stringify(nextShape.style);
+  }
+
+  if (oldItem.type === "TEXT" && nextItem.type === "TEXT") {
+    const oldText = oldItem as Text;
+    const nextText = nextItem as Text;
+    return JSON.stringify(oldText.text) !== JSON.stringify(nextText.text);
   }
 
   if (oldItem.type === "LABEL" && nextItem.type === "LABEL") {
@@ -282,9 +289,9 @@ async function renderHpBars(): Promise<void> {
     if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
       const trackPosition = { x: tokenCenter.x, y: barY };
-      schedule(makeBar(
+      schedule(makeShape(
         trackId, token, trackPosition.x, trackPosition.y,
-        barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30, scale
+        barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
       ));
 
       const percent = hpPercent ?? 0;
@@ -295,19 +302,19 @@ async function renderHpBars(): Promise<void> {
           x: tokenCenter.x - barWidth / 2 + fillWidth / 2,
           y: barY
         };
-        schedule(makeBar(
+        schedule(makeShape(
           fillId, token, fillPosition.x, fillPosition.y,
-          fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31, scale
+          fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
         ));
       }
 
       // Exact HP is GM-only; player clients only receive the percentage used by the fill.
       if (role === "GM" && exactStats?.hp) {
         const textId = displayId(tokenId, "hp-value");
-        schedule(makeText(
+        schedule(makeHpValueText(
           textId, token, trackPosition.x, trackPosition.y,
-          barWidth, barHeight, barHeight * 0.48,
-          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33, scale
+          barWidth, barHeight,
+          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33
         ));
       }
     }
