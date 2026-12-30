@@ -403,8 +403,10 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
   const badgeSize = Math.min(bounds.width, bounds.height) * 0.2;
   const badgeX = bounds.max.x - bounds.width * 0.045 - badgeSize / 2;
   const badgeY = barY - trackHeight / 2 - badgeSize / 2;
-  // Use one shared center object for the circle and its value.
+  // Keep the circle at its calculated center. The Label glyph sits optically
+  // a little high, so move only the text down by 4% of the badge diameter.
   const badgePosition = { x: badgeX, y: badgeY };
+  const thpTextPosition = { x: badgeX, y: badgeY + badgeSize * 0.04 };
   const thpBadgeId = PREFIX + "stage4l-thp-badge-" + token.id;
   const thpBadge: Shape = buildShape()
     .id(thpBadgeId)
@@ -436,7 +438,7 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
   const thpText: Label = buildLabel()
     .id(thpTextId)
     .name("HP Layout Stage 4L THP Value")
-    .position(badgePosition)
+    .position(thpTextPosition)
     .attachedTo(token.id)
     .layer("ATTACHMENT")
     .locked(true)
