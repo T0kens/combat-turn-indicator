@@ -8,7 +8,8 @@ import {
   showHpHorizontalAttachmentDiagnostic,
   removeHpDisplayPrototype,
   showHpLabelStage1Prototype,
-  showHpLabelStage2Prototype
+  showHpLabelStage2Prototype,
+  showHpLabelStage3Prototype
 } from "./hp-display-prototype";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
@@ -57,7 +58,8 @@ export async function registerContextMenu(): Promise<void> {
     `${CONTEXT_MENU_ID}/remove-hp-display-prototype`,
     `${CONTEXT_MENU_ID}/worldspace-prototype`,
     `${CONTEXT_MENU_ID}/hp-label-stage1-prototype`,
-    `${CONTEXT_MENU_ID}/hp-label-stage2-prototype`
+    `${CONTEXT_MENU_ID}/hp-label-stage2-prototype`,
+    `${CONTEXT_MENU_ID}/hp-label-stage3-prototype`
   ];
   for (const id of menuIds) {
     try {
@@ -200,6 +202,19 @@ export async function registerContextMenu(): Promise<void> {
     }],
     async onClick(context) {
       await runPrototypeAction(context, "HP Label Stage 2", showHpLabelStage2Prototype);
+    }
+  });
+
+  // Label Stage 3: Token-relative dimensions and native Token scale attachment.
+  await createContextMenu({
+    id: `${CONTEXT_MENU_ID}/hp-label-stage3-prototype`,
+    icons: [{
+      icon: assetUrl("icons/combat-stats.svg"),
+      label: "Test HP Label Prototype (Stage 3)",
+      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
+    }],
+    async onClick(context) {
+      await runPrototypeAction(context, "HP Label Stage 3", showHpLabelStage3Prototype);
     }
   });
 

@@ -502,6 +502,113 @@ export async function showHpLabelStage2Prototype(token: Item): Promise<void> {
   }
 }
 
+/**
+ * Isolated Label Stage 3: derive all dimensions from Token geometry and attach
+ * the Label to the Token so its scale follows Token scaling automatically.
+ * No ViewScale values or viewport zoom compensation are applied.
+ */
+export async function showHpLabelStage3Prototype(token: Item): Promise<void> {
+  if (token.layer !== "CHARACTER" || token.type !== "IMAGE") {
+    OBR.notification.show("Label Stage 3 requires one Character image token.", "WARNING");
+    return;
+  }
+
+  let geometry: TokenGeometry;
+  try {
+    geometry = await getTokenGeometry(token);
+  } catch (error) {
+    console.error("HP Label Stage 3 could not validate Token dimensions", {
+      tokenId: token.id, error
+    });
+    OBR.notification.show(
+      error instanceof Error ? error.message : "Label Stage 3 could not validate Token dimensions.",
+      "WARNING"
+    );
+    return;
+  }
+
+  const id = PREFIX + "label-stage3-" + token.id;
+  const labelWidth = geometry.width * 0.78;
+  const labelHeight = geometry.height * 0.075;
+  try {
+    const previous = await OBR.scene.local.getItems([id]);
+    if (previous.some(item => item.id === id)) {
+      await OBR.scene.local.deleteItems([id]);
+    }
+
+    const label: Label = buildLabel()
+      .id(id)
+      .name("HP Label Prototype Stage 3")
+      .position(geometry.center)
+      .attachedTo(token.id)
+      .disableAttachmentBehavior(["ROTATION"])
+      .plainText("LABEL TEST")
+      .width(labelWidth)
+      .height(labelHeight)
+      .build();
+
+    await OBR.scene.local.addItems([label]);
+    const added = await OBR.scene.local.getItems([id]);
+    const confirmed = added.find(item => item.id === id);
+
+    if (!confirmed || confirmed.type !== "LABEL") {
+      console.error("HP Label Stage 3: Label missing or wrong type after addItems", {
+        id, tokenId: token.id, requestedWidth: labelWidth,
+        requestedHeight: labelHeight, returned: added
+      });
+      OBR.notification.show(
+        "Label Stage 3 failed: attached Label was not found after adding it. Check the extension console.",
+        "WARNING"
+      );
+      return;
+    }
+
+    const verified = confirmed as Label;
+    const dimensionsMatch =
+      typeof verified.text.width === "number" &&
+      typeof verified.text.height === "number" &&
+      Math.abs(verified.text.width - labelWidth) < 0.01 &&
+      Math.abs(verified.text.height - labelHeight) < 0.01;
+    const attachmentVerified = verified.attachedTo === token.id;
+    console.info("HP Label Stage 3 Token-relative Label confirmed", {
+      id: verified.id,
+      type: verified.type,
+      layer: verified.layer,
+      position: verified.position,
+      requestedWidth: labelWidth,
+      requestedHeight: labelHeight,
+      actualWidth: verified.text.width,
+      actualHeight: verified.text.height,
+      dimensionsMatch,
+      requestedAttachedTo: token.id,
+      actualAttachedTo: verified.attachedTo,
+      attachmentVerified,
+      disableAttachmentBehavior: verified.disableAttachmentBehavior ?? [],
+      style: verified.style,
+      viewScaleLimits: {
+        minViewScale: verified.style.minViewScale,
+        maxViewScale: verified.style.maxViewScale
+      }
+    });
+    OBR.notification.show(
+      dimensionsMatch && attachmentVerified
+        ? "Label Stage 3 added: Token-sized and attached to Token scale. Test zoom and Token resizing."
+        : "Label Stage 3 warning: dimensions or Token attachment did not match. Check the extension console.",
+      dimensionsMatch && attachmentVerified ? "SUCCESS" : "WARNING"
+    );
+  } catch (error) {
+    console.error("HP Label Stage 3 failed while adding Token-relative Label", {
+      id, tokenId: token.id, labelWidth, labelHeight, error
+    });
+    OBR.notification.show(
+      error instanceof Error
+        ? `Label Stage 3 failed: ${error.message}`
+        : "Label Stage 3 failed. Check the extension console.",
+      "WARNING"
+    );
+  }
+}
+
 export async function removeHpDisplayPrototype(token: Item): Promise<void> {
   const localItems = await OBR.scene.local.getItems();
   const ids = localItems
