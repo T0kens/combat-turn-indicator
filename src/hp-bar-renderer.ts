@@ -122,7 +122,9 @@ function makeHpLabel(
     .name("Combat HP Label")
     .position(position)
     .attachedTo(token.id)
-    .disableAttachmentBehavior(["ROTATION"])
+    // Geometry is recalculated from the Token's current scale on every scene update.
+    // Disable native SCALE inheritance to prevent applying the same scale twice.
+    .disableAttachmentBehavior(["ROTATION", "SCALE"])
     .plainText(labelText)
     .width(labelWidth)
     .height(labelHeight)
@@ -239,7 +241,9 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
   if (oldItem.type === "LABEL" && nextItem.type === "LABEL") {
     const oldLabel = oldItem as Label;
     const nextLabel = nextItem as Label;
-    return JSON.stringify(oldLabel.text) !== JSON.stringify(nextLabel.text) ||
+    return oldLabel.text.width !== nextLabel.text.width ||
+      oldLabel.text.height !== nextLabel.text.height ||
+      JSON.stringify(oldLabel.text) !== JSON.stringify(nextLabel.text) ||
       JSON.stringify(oldLabel.style) !== JSON.stringify(nextLabel.style);
   }
 
@@ -376,9 +380,10 @@ async function renderHpBars(): Promise<void> {
 
     if (role === "GM" && exactStats?.hp) {
       // GM uses the exact single-Label layout proven in HP Label Stage 4.
-      // Label dimensions are based on unscaled Token geometry and inherit Token SCALE.
+      // Use current scaled Token dimensions. Label SCALE inheritance is disabled,
+      // so resizing the Token recalculates the Label dimensions exactly once.
       const labelId = displayId(tokenId, "hp-label");
-      schedule(makeHpLabel(labelId, token, baseTokenWidth, baseTokenHeight, exactStats), true);
+      schedule(makeHpLabel(labelId, token, tokenWidth, tokenHeight, exactStats), true);
     } else if (role !== "GM" && hasHp) {
       // Players receive only the red HP bar; exact HP values remain GM-only.
       const trackId = displayId(tokenId, "hp-track");
