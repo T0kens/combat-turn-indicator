@@ -403,10 +403,10 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
   const badgeSize = Math.min(bounds.width, bounds.height) * 0.2;
   const badgeX = bounds.max.x - bounds.width * 0.045 - badgeSize / 2;
   const badgeY = barY - trackHeight / 2 - badgeSize / 2;
-  // Keep the circle at its calculated center. Move only the value down
-  // by 4% of the badge diameter to correct its optical alignment.
+  // Use the exact same center coordinates for the THP value and green badge.
+  // No X/Y optical offset is applied in this baseline test.
   const badgePosition = { x: badgeX, y: badgeY };
-  const thpTextPosition = { x: badgeX, y: badgeY + badgeSize * 0.04 };
+  const thpTextPosition = { x: badgeX, y: badgeY };
   const thpBadgeId = PREFIX + "stage4l-thp-badge-" + token.id;
   const thpBadge: Shape = buildShape()
     .id(thpBadgeId)
