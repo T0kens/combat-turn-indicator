@@ -165,10 +165,9 @@ export async function registerContextMenu(): Promise<void> {
     }],
     async onClick(context) {
       if (context.items.length !== 1) return;
-      // Stage 4 baseline isolation: invoke the exact Stage 3 implementation
-      // that was visually verified, rather than a duplicated marker builder.
-      const { showHpHorizontalAttachmentDiagnostic } = await import("./hp-display-prototype");
-      await showHpHorizontalAttachmentDiagnostic(context.items[0]);
+      // Stage 4B: test the blue baseline and red HP track together.
+      const { showHpLayoutPrototype } = await import("./hp-display-prototype");
+      await showHpLayoutPrototype(context.items[0]);
     }
   });
 
