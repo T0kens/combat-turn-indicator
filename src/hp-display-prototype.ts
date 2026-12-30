@@ -1,5 +1,5 @@
-import OBR, { buildShape } from "@owlbear-rodeo/sdk";
-import type { Item, Shape, Text } from "@owlbear-rodeo/sdk";
+import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
+import type { Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
 
 const PREFIX = "combat-turn-indicator-hp-prototype-";
 
@@ -403,11 +403,13 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
   const badgeSize = Math.min(bounds.width, bounds.height) * 0.2;
   const badgeX = bounds.max.x - bounds.width * 0.045 - badgeSize / 2;
   const badgeY = barY - trackHeight / 2 - badgeSize / 2;
+  // Use one shared center object for the circle and its value.
+  const badgePosition = { x: badgeX, y: badgeY };
   const thpBadgeId = PREFIX + "stage4l-thp-badge-" + token.id;
   const thpBadge: Shape = buildShape()
     .id(thpBadgeId)
     .name("HP Layout Stage 4L THP Badge")
-    .position({ x: badgeX, y: badgeY })
+    .position(badgePosition)
     .rotation(0)
     .attachedTo(token.id)
     .disableAttachmentBehavior(["ROTATION"])
@@ -427,49 +429,40 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .build();
 
   const thpTextId = PREFIX + "stage4l-thp-value-" + token.id;
-  const thpText: Text = {
-    id: thpTextId,
-    name: "HP Layout Stage 4L THP Value",
-    type: "TEXT",
-    visible: true,
-    locked: true,
-    createdUserId: OBR.player.id,
-    lastModified: new Date().toISOString(),
-    lastModifiedUserId: OBR.player.id,
-    zIndex: token.zIndex + 1005,
-    // Match the proven Condition Badge text geometry: text and circle share
-    // exactly the same center; no optical position offset is applied.
-    position: { x: badgeX, y: badgeY },
-    rotation: 0,
-    scale: { x: 1, y: 1 },
-    metadata: {},
-    layer: "ATTACHMENT",
-    attachedTo: token.id,
-    disableHit: true,
-    disableAutoZIndex: true,
-    disableAttachmentBehavior: ["ROTATION"],
-    text: {
-      plainText: "8",
-      richText: [{ text: "8" }],
-      type: "PLAIN",
-      width: badgeSize,
-      height: badgeSize,
-      style: {
-        fillColor: "#ffffff",
-        fillOpacity: 1,
-        strokeColor: "#ffffff",
-        strokeOpacity: 0,
-        strokeWidth: 0,
-        textAlign: "CENTER",
-        textAlignVertical: "MIDDLE",
-        fontFamily: "Roboto",
-        fontSize: Math.max(1, badgeSize * 0.58),
-        fontWeight: 850,
-        lineHeight: 1,
-        padding: 0
-      }
-    }
-  };
+  // Match the production renderer's Label sizing: labels use screen-pixel
+  // dimensions, while their anchor remains the same world position as the badge.
+  const viewportScale = Math.max(await OBR.viewport.getScale(), 0.01);
+  const labelSize = Math.max(1, badgeSize * viewportScale);
+  const thpText: Label = buildLabel()
+    .id(thpTextId)
+    .name("HP Layout Stage 4L THP Value")
+    .position(badgePosition)
+    .attachedTo(token.id)
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .disableAttachmentBehavior(["ROTATION"])
+    .zIndex(token.zIndex + 1005)
+    .plainText("8")
+    .width(labelSize)
+    .height(labelSize)
+    .padding(0)
+    .fontFamily("Roboto")
+    .fontSize(Math.max(1, badgeSize * 0.48 * viewportScale))
+    .fontWeight(850)
+    .textAlign("CENTER")
+    .textAlignVertical("MIDDLE")
+    .lineHeight(1)
+    .fillColor("#ffffff")
+    .fillOpacity(1)
+    .strokeOpacity(0)
+    .strokeWidth(0)
+    .backgroundColor("#000000")
+    .backgroundOpacity(0)
+    .cornerRadius(999)
+    .build();
 
   const hpTextId = PREFIX + "stage4j-hp-value-" + token.id;
   const hpText: Text = {
