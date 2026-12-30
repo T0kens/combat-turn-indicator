@@ -8,46 +8,33 @@
 <body>
   <main class="app">
     <header>
-      <div class="token-heading">
-        <span class="eyebrow">COMBAT STATS</span>
-        <strong id="token-name">Loading token…</strong>
-      </div>
+      <strong id="token-name">Loading token…</strong>
       <span id="status" class="status" aria-live="polite">Loading…</span>
     </header>
 
-    <section class="stat-grid" aria-label="Combat statistics">
-      <div class="stat-card hp-card">
-        <div class="stat-heading"><span class="dot"></span><label for="hp-current">HP</label><input id="hp-enabled" type="checkbox" checked aria-label="Track HP"></div>
-        <div class="hp-inputs">
-          <label class="number-field"><span>Current</span><input id="hp-current" type="number" min="0" step="any" placeholder="—"></label>
-          <span class="slash">/</span>
-          <label class="number-field"><span>Max</span><input id="hp-maximum" type="number" min="0.01" step="any" placeholder="—"></label>
-        </div>
-        <div class="hp-preview" aria-label="HP Label preview">
-          <div id="hp-label-preview" class="hp-label-preview" role="img" aria-label="HP label preview">
-            <div class="hp-label-content">
-              <output id="hp-preview-values" class="hp-preview-values">— / —</output>
-              <output id="hp-preview-bar" class="hp-preview-bar">▱▱▱▱▱▱▱▱▱▱▱▱</output>
-            </div>
-          </div>
+    <section class="stats" aria-label="Combat statistics">
+      <div class="stat hp">
+        <label class="stat-label" for="hp-current">HP</label>
+        <div class="hp-values">
+          <input id="hp-current" type="number" min="0" step="any" placeholder="—" aria-label="Current HP">
+          <span>/</span>
+          <input id="hp-maximum" type="number" min="0.01" step="any" placeholder="—" aria-label="Maximum HP">
         </div>
       </div>
-
-      <div class="stat-card temp-card">
-        <div class="stat-heading"><span class="dot"></span><label for="hp-temporary">Temp HP</label></div>
-        <label class="number-field"><span>Temporary</span><input id="hp-temporary" type="number" min="0" step="any" value="0"></label>
-      </div>
-
-      <div class="stat-card ac-card">
-        <div class="stat-heading"><span class="dot"></span><label for="ac">AC</label></div>
-        <label class="number-field"><span>Armor Class</span><input id="ac" type="number" min="0.01" step="any" placeholder="—"></label>
-      </div>
+      <label class="stat thp" for="hp-temporary">
+        <span class="stat-label">THP</span>
+        <input id="hp-temporary" type="number" min="0" step="any" placeholder="0">
+      </label>
+      <label class="stat ac" for="ac">
+        <span class="stat-label">AC</span>
+        <input id="ac" type="number" min="0.01" step="any" placeholder="—">
+      </label>
     </section>
 
-    <section class="visibility-row">
-      <div><strong>Show HP Bar to Players</strong><small>When enabled, players see the same HP label and Temp HP as the GM. AC is shared independently.</small></div>
+    <label class="visibility">
+      <span>Show HP bar to players</span>
       <input id="show-hp-bar" type="checkbox" checked aria-label="Show HP bar to players">
-    </section>
+    </label>
   </main>
   <script type="module" src="/src/combat-stats-manager.ts"></script>
 </body>

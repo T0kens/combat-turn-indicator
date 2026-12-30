@@ -19,9 +19,6 @@ const current = document.getElementById("hp-current") as HTMLInputElement;
 const maximum = document.getElementById("hp-maximum") as HTMLInputElement;
 const temporary = document.getElementById("hp-temporary") as HTMLInputElement;
 const ac = document.getElementById("ac") as HTMLInputElement;
-const hpEnabled = document.getElementById("hp-enabled") as HTMLInputElement;
-const hpPreviewValues = document.getElementById("hp-preview-values") as HTMLOutputElement;
-const hpPreviewBar = document.getElementById("hp-preview-bar") as HTMLOutputElement;
 const showHpBar = document.getElementById("show-hp-bar") as HTMLInputElement;
 
 let tokenId: string | null = null;
@@ -35,63 +32,33 @@ function numberOrNull(input: HTMLInputElement): number | null {
 
 function setStatus(message: string, error = false) {
   status.textContent = message;
-  status.style.color = error ? "#ff9b9b" : "#a8bbcb";
-}
-
-function setHpInputsEnabled() {
-  current.disabled = !hpEnabled.checked;
-  maximum.disabled = !hpEnabled.checked;
-  temporary.disabled = !hpEnabled.checked;
-  updateHpPreview();
-}
-
-function updateHpPreview() {
-  const hpCurrent = numberOrNull(current);
-  const hpMaximum = numberOrNull(maximum);
-  const valid = hpEnabled.checked
-    && hpCurrent !== null
-    && hpMaximum !== null
-    && Number.isFinite(hpCurrent)
-    && Number.isFinite(hpMaximum)
-    && hpCurrent >= 0
-    && hpMaximum > 0;
-
-  if (!valid) {
-    hpPreviewValues.textContent = "— / —";
-    hpPreviewBar.textContent = "▱".repeat(12);
-    return;
-  }
-
-  const percent = Math.max(0, Math.min(100, (hpCurrent / hpMaximum) * 100));
-  const segmentCount = 12;
-  const filledSegments = Math.round((percent / 100) * segmentCount);
-  hpPreviewValues.textContent = `${current.value} / ${maximum.value}`;
-  hpPreviewBar.textContent = "▰".repeat(filledSegments) + "▱".repeat(segmentCount - filledSegments);
+  status.style.color = error ? "#ff9b9b" : "#9aafc1";
 }
 
 async function saveStats() {
   if (!tokenId || await OBR.player.getRole() !== "GM") return;
   const hpCurrent = numberOrNull(current);
   const hpMaximum = numberOrNull(maximum);
-  const hpTemporary = numberOrNull(temporary);
+  const hpTemporary = numberOrNull(temporary) ?? 0;
   const armorClass = numberOrNull(ac);
+  const hasAnyHp = hpCurrent !== null || hpMaximum !== null || hpTemporary > 0;
 
-  if (hpEnabled.checked && (
-    hpCurrent === null || hpMaximum === null || hpTemporary === null ||
+  if (hasAnyHp && (
+    hpCurrent === null || hpMaximum === null ||
     !Number.isFinite(hpCurrent) || !Number.isFinite(hpMaximum) || !Number.isFinite(hpTemporary) ||
     hpCurrent < 0 || hpMaximum <= 0 || hpTemporary < 0
   )) {
-    setStatus("Enter valid current, max and temp HP.", true);
+    setStatus("Check HP values", true);
     return;
   }
   if (armorClass !== null && (!Number.isFinite(armorClass) || armorClass <= 0)) {
-    setStatus("AC must be positive or blank.", true);
+    setStatus("AC must be positive or blank", true);
     return;
   }
 
   const stats: CombatStats = {
-    hp: hpEnabled.checked
-      ? { current: hpCurrent as number, maximum: hpMaximum as number, temporary: hpTemporary as number }
+    hp: hasAnyHp
+      ? { current: hpCurrent as number, maximum: hpMaximum as number, temporary: hpTemporary }
       : null,
     ac: armorClass
   };
@@ -103,7 +70,7 @@ async function saveStats() {
     window.dispatchEvent(new CustomEvent("combat-turn-indicator:stats-updated", { detail: { tokenId } }));
     setStatus("Saved");
   }).catch(error => {
-    setStatus(error instanceof Error ? error.message : "Could not save stats.", true);
+    setStatus(error instanceof Error ? error.message : "Could not save stats", true);
   });
   await saving;
 }
@@ -112,10 +79,10 @@ async function saveVisibility() {
   showHpBar.disabled = true;
   try {
     await setPlayerHpBarSetting(showHpBar.checked);
-    setStatus(showHpBar.checked ? "Saved · Players see HP bar" : "Saved · HP bar hidden");
+    setStatus(showHpBar.checked ? "Players see HP bar" : "HP bar hidden from players");
   } catch (error) {
     showHpBar.checked = !showHpBar.checked;
-    setStatus(error instanceof Error ? error.message : "Could not save visibility.", true);
+    setStatus(error instanceof Error ? error.message : "Could not save visibility", true);
   } finally {
     showHpBar.disabled = false;
   }
@@ -147,16 +114,13 @@ async function init() {
       const scope = await getCombatStatsScope(token.id);
       const saved = readCombatStats(getBrowserLocalStorage(), scope);
       if (saved?.hp) {
-        hpEnabled.checked = true;
         current.value = String(saved.hp.current);
         maximum.value = String(saved.hp.maximum);
         temporary.value = String(saved.hp.temporary);
       } else {
-        hpEnabled.checked = false;
         temporary.value = "0";
       }
       if (saved?.ac !== null && saved?.ac !== undefined) ac.value = String(saved.ac);
-      setHpInputsEnabled();
 
       const visibility = await getPlayerHpBarSetting();
       if (visibility === null) {
@@ -165,36 +129,20 @@ async function init() {
       } else {
         showHpBar.checked = visibility;
       }
-      setStatus("Auto-saves when a value changes");
+      setStatus("Auto-save");
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Could not load stats.", true);
+      setStatus(error instanceof Error ? error.message : "Could not load stats", true);
       return;
     }
 
-    const scheduleSave = (() => {
-      let timeout = 0;
-      return () => {
-        window.clearTimeout(timeout);
-        timeout = window.setTimeout(() => void saveStats(), 220);
-      };
-    })();
-
-    [current, maximum].forEach(input => {
-      input.addEventListener("input", updateHpPreview);
-    });
+    let timeout = 0;
+    const scheduleSave = () => {
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => void saveStats(), 220);
+    };
     [current, maximum, temporary, ac].forEach(input => {
       input.addEventListener("input", scheduleSave);
       input.addEventListener("change", () => void saveStats());
-    });
-    hpEnabled.addEventListener("change", () => {
-      setHpInputsEnabled();
-      if (!hpEnabled.checked) {
-        current.value = "";
-        maximum.value = "";
-        temporary.value = "0";
-      }
-      updateHpPreview();
-      void saveStats();
     });
     showHpBar.addEventListener("change", () => void saveVisibility());
 

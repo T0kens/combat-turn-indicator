@@ -108,7 +108,7 @@ export async function registerContextMenu(): Promise<void> {
     }],
     embed: {
       url: assetUrl("combat-stats.html"),
-      height: 260
+      height: 150
     }
   });
 }
