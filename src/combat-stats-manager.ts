@@ -72,8 +72,8 @@ async function saveStats() {
 async function applyAdjustment() {
   if (!tokenId) return;
   const raw = hpAdjustment.value.trim();
-  if (!/^[+-]\d+(?:\.\d+)?$/.test(raw) || Number(raw) === 0) { setStatus("Enter damage (-12) or healing (+12)", true); return; }
-  const amount = Number(raw);
+  if (!/^\+?\d+(?:\.\d+)?$|^-\d+(?:\.\d+)?$/.test(raw) || Number(raw) === 0) { setStatus("Enter a non-zero number (12 for damage, +12 for healing)", true); return; }
+  const amount = raw.startsWith("+") || raw.startsWith("-") ? Number(raw) : -Number(raw);
   const hpCurrent = numberOrNull(current);
   const hpMaximum = numberOrNull(maximum);
   const hpTemporary = numberOrNull(temporary) ?? 0;
