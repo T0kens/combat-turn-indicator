@@ -312,18 +312,18 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     !Number.isFinite(bounds.height) || bounds.height <= 0 ||
     !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y)
   ) {
-    OBR.notification.show("Stage 4D stopped: invalid Token geometry.", "WARNING");
+    OBR.notification.show("Stage 4E stopped: invalid Token geometry.", "WARNING");
     return;
   }
 
   await removeDiagnosticsForToken(token.id);
 
   // Add the two shapes in separate calls. Both use the exact Stage 3
-  // attachment configuration; only size and color differ.
-  const baselineId = PREFIX + "stage4d-blue-reference-" + token.id;
+  // attachment configuration; blue stays centered while red moves down.
+  const baselineId = PREFIX + "stage4e-blue-reference-" + token.id;
   const baseline: Shape = buildShape()
     .id(baselineId)
-    .name("HP Layout Stage 4D Blue Reference")
+    .name("HP Layout Stage 4E Blue Reference")
     .position({ x: token.position.x, y: token.position.y })
     .rotation(0)
     .attachedTo(token.id)
@@ -344,11 +344,16 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .strokeWidth(4)
     .build();
 
-  const redId = PREFIX + "stage4d-red-hp-track-" + token.id;
+  const redId = PREFIX + "stage4e-red-hp-track-" + token.id;
   const red: Shape = buildShape()
     .id(redId)
-    .name("HP Layout Stage 4D Red HP Track")
-    .position({ x: token.position.x, y: token.position.y })
+    .name("HP Layout Stage 4E Red HP Track")
+    // Move the bar down by 35% of Token height. With a 10%-high bar,
+    // its lower edge should sit about 10% above the Token's bottom edge.
+    .position({
+      x: token.position.x,
+      y: token.position.y + bounds.height * 0.35
+    })
     .rotation(0)
     .attachedTo(token.id)
     .disableAttachmentBehavior(["ROTATION"])
@@ -373,8 +378,8 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     const baselineAdded = await OBR.scene.local.getItems([baselineId]);
     const baselineConfirmed = baselineAdded.find(item => item.id === baselineId);
     if (!baselineConfirmed) {
-      OBR.notification.show("Stage 4D failed: blue reference missing after first add.", "WARNING");
-      console.error("Stage 4D blue reference missing", { baselineId, tokenId: token.id, bounds });
+      OBR.notification.show("Stage 4E failed: blue reference missing after first add.", "WARNING");
+      console.error("Stage 4E blue reference missing", { baselineId, tokenId: token.id, bounds });
       return;
     }
 
@@ -397,7 +402,7 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     }) : null;
 
     const bothExist = Boolean(blueConfirmed && redConfirmed);
-    console.info("Stage 4D HP track dimension diagnostic", {
+    console.info("Stage 4E HP track position diagnostic", {
       tokenId: token.id,
       bounds,
       blue: describe(blueConfirmed),
@@ -407,12 +412,12 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
 
     OBR.notification.show(
       bothExist
-        ? "Stage 4D added: blue reference + red HP track (80% x 10%). Check both on the Token."
-        : "Stage 4D warning: blue " + (blueConfirmed ? "found" : "missing") + ", red " + (redConfirmed ? "found" : "missing") + ". Check the extension console.",
+        ? "Stage 4E added: blue reference + red HP track moved down. Check the bar position."
+        : "Stage 4E warning: blue " + (blueConfirmed ? "found" : "missing") + ", red " + (redConfirmed ? "found" : "missing") + ". Check the extension console.",
       bothExist ? "INFO" : "WARNING"
     );
   } catch (error) {
-    console.error("Stage 4D HP track dimension diagnostic failed", error);
-    OBR.notification.show("Stage 4D failed while adding the two markers. Check the extension console.", "WARNING");
+    console.error("Stage 4E HP track position diagnostic failed", error);
+    OBR.notification.show("Stage 4E failed while adding the two markers. Check the extension console.", "WARNING");
   }
 }

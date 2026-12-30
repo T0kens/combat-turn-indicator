@@ -165,7 +165,7 @@ export async function registerContextMenu(): Promise<void> {
     }],
     async onClick(context) {
       if (context.items.length !== 1) return;
-      // Stage 4D: add a blue reference, then an 80%-wide, 10%-high red HP track.
+      // Stage 4E: keep blue centered and move the 80%-wide, 10%-high red track down.
       const { showHpLayoutPrototype } = await import("./hp-display-prototype");
       await showHpLayoutPrototype(context.items[0]);
     }
