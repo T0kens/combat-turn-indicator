@@ -43,11 +43,9 @@ function makeShape(
     .id(id)
     .name("Combat Stat Shape")
     .position({ x, y })
-    .attachedTo(token.id)
-    // Geometry is scaled manually from the Token's unrotated image dimensions.
-    // Disable native SCALE to prevent Owlbear from applying a second scale.
-    .disableAttachmentBehavior(["ROTATION", "SCALE"])
-    .layer("ATTACHMENT")
+    // Deliberately unattached: geometry and world position are calculated here.
+    // POINTER renders above the Token without Owlbear Attachment transforms.
+    .layer("POINTER")
     .locked(true)
     .visible(true)
     .disableHit(true)
@@ -91,12 +89,11 @@ function makeText(
     rotation: 0,
     scale: { x: 1, y: 1 },
     metadata: {},
-    layer: "ATTACHMENT",
-    attachedTo: token.id,
+    layer: "POINTER",
+    // Deliberately unattached: geometry and world position are calculated here.
+    // This prevents native Attachment position/rotation/scale transforms.
     disableHit: true,
     disableAutoZIndex: true,
-    // Match Shape behavior: only POSITION remains native; size is manually scaled.
-    disableAttachmentBehavior: ["ROTATION", "SCALE"],
     text: {
       plainText: value,
       richText: [{ type: "paragraph", children: [{ text: value }] }],
@@ -245,14 +242,13 @@ async function renderHpBars(): Promise<void> {
     if (!Number.isFinite(tokenWidth) || !Number.isFinite(tokenHeight) ||
         tokenWidth <= 0 || tokenHeight <= 0 || minDimension <= 0) continue;
 
-    // Experimental: remove Token rotation from overlay positioning.
-    // Overlay dimensions and offsets use the Token's unrotated width/height
-    // and scale only. This isolates whether angle-based positioning causes
-    // distortion after rotating beyond 180 degrees or flipping the image.
+    // World-space overlay geometry: no Attachment and no Token rotation.
+    // Offsets are already scaled by tokenWidth/tokenHeight below, so this
+    // function only translates the 0-degree reference offsets by Token position.
     const tokenCenter = token.position;
-    const localToWorld = (localX: number, localY: number) => ({
-      x: tokenCenter.x + localX,
-      y: tokenCenter.y + localY
+    const referenceOffsetToWorld = (offsetX: number, offsetY: number) => ({
+      x: tokenCenter.x + offsetX,
+      y: tokenCenter.y + offsetY
     });
 
     const hpPercent = validPercentages.get(tokenId);
@@ -273,7 +269,7 @@ async function renderHpBars(): Promise<void> {
 
     if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
-      const trackPosition = localToWorld(0, barLocalY);
+      const trackPosition = referenceOffsetToWorld(0, barLocalY);
       schedule(makeShape(
         trackId, token, trackPosition.x, trackPosition.y,
         barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
@@ -283,7 +279,7 @@ async function renderHpBars(): Promise<void> {
       const fillWidth = barWidth * percent / 100;
       const fillId = displayId(tokenId, "hp-fill");
       if (fillWidth > 0.001) {
-        const fillPosition = localToWorld(-barWidth / 2 + fillWidth / 2, barLocalY);
+        const fillPosition = referenceOffsetToWorld(-barWidth / 2 + fillWidth / 2, barLocalY);
         schedule(makeShape(
           fillId, token, fillPosition.x, fillPosition.y,
           fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
@@ -315,7 +311,7 @@ async function renderHpBars(): Promise<void> {
 
       indicators.forEach((indicator, index) => {
         const localX = firstCenterX + index * (badgeSize + badgeGap);
-        const position = localToWorld(localX, badgeLocalY);
+        const position = referenceOffsetToWorld(localX, badgeLocalY);
         const circleId = displayId(tokenId, indicator.key);
         const textId = displayId(tokenId, `${indicator.key}-value`);
         schedule(makeShape(
