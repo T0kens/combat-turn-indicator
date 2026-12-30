@@ -1,5 +1,5 @@
-import OBR, { buildShape } from "@owlbear-rodeo/sdk";
-import type { Image, Item, Shape, Text } from "@owlbear-rodeo/sdk";
+import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
+import type { Image, Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
 
 const PREFIX = "combat-turn-indicator-hp-prototype-";
 
@@ -333,6 +333,74 @@ export async function showHpHorizontalAttachmentDiagnostic(token: Item): Promise
     console.error("HP horizontal attachment stage 3 failed", error);
     OBR.notification.show(
       "Stage 3 failed while adding the horizontal attachment marker. Check the extension console.",
+      "WARNING"
+    );
+  }
+}
+
+/**
+ * Isolated Label Stage 1: add one SDK-default Label to the local scene.
+ * Keep its default TEXT layer, default style, pointer settings and AUTO text
+ * dimensions. Only set identity, position and visible sample text.
+ */
+export async function showHpLabelStage1Prototype(token: Item): Promise<void> {
+  if (token.layer !== "CHARACTER" || token.type !== "IMAGE") {
+    OBR.notification.show("Label Stage 1 requires one Character image token.", "WARNING");
+    return;
+  }
+
+  const id = PREFIX + "label-stage1-" + token.id;
+  try {
+    const previous = await OBR.scene.local.getItems([id]);
+    if (previous.some(item => item.id === id)) {
+      await OBR.scene.local.deleteItems([id]);
+    }
+
+    const label: Label = buildLabel()
+      .id(id)
+      .name("HP Label Prototype Stage 1")
+      .position({ x: token.position.x, y: token.position.y })
+      .plainText("LABEL TEST")
+      .build();
+
+    await OBR.scene.local.addItems([label]);
+    const added = await OBR.scene.local.getItems([id]);
+    const confirmed = added.find(item => item.id === id);
+
+    if (!confirmed || confirmed.type !== "LABEL") {
+      console.error("HP Label Stage 1: Label missing or wrong type after addItems", {
+        id, tokenId: token.id, returned: added
+      });
+      OBR.notification.show(
+        "Label Stage 1 failed: Label was not found after adding it. Check the extension console.",
+        "WARNING"
+      );
+      return;
+    }
+
+    const verified = confirmed as Label;
+    console.info("HP Label Stage 1 SDK-default Label confirmed", {
+      id: verified.id,
+      type: verified.type,
+      layer: verified.layer,
+      position: verified.position,
+      text: verified.text.plainText,
+      textWidth: verified.text.width,
+      textHeight: verified.text.height,
+      style: verified.style
+    });
+    OBR.notification.show(
+      "Label Stage 1 passed: SDK-default Label added to Local Scene. Check the Token.",
+      "SUCCESS"
+    );
+  } catch (error) {
+    console.error("HP Label Stage 1 failed while adding SDK-default Label", {
+      id, tokenId: token.id, error
+    });
+    OBR.notification.show(
+      error instanceof Error
+        ? `Label Stage 1 failed: ${error.message}`
+        : "Label Stage 1 failed. Check the extension console.",
       "WARNING"
     );
   }

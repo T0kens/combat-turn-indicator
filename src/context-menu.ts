@@ -6,7 +6,8 @@ import {
   showHpDisplayPrototype,
   showHpAttachmentDiagnostic,
   showHpHorizontalAttachmentDiagnostic,
-  removeHpDisplayPrototype
+  removeHpDisplayPrototype,
+  showHpLabelStage1Prototype
 } from "./hp-display-prototype";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
@@ -53,7 +54,8 @@ export async function registerContextMenu(): Promise<void> {
     `${CONTEXT_MENU_ID}/hp-horizontal-attachment-diagnostic`,
     `${CONTEXT_MENU_ID}/hp-layout-prototype`,
     `${CONTEXT_MENU_ID}/remove-hp-display-prototype`,
-    `${CONTEXT_MENU_ID}/worldspace-prototype`
+    `${CONTEXT_MENU_ID}/worldspace-prototype`,
+    `${CONTEXT_MENU_ID}/hp-label-stage1-prototype`
   ];
   for (const id of menuIds) {
     try {
@@ -170,6 +172,19 @@ export async function registerContextMenu(): Promise<void> {
     }],
     async onClick(context) {
       await runPrototypeAction(context, "Stage 3", showHpHorizontalAttachmentDiagnostic);
+    }
+  });
+
+  // Label Stage 1: isolated SDK-default Label test; does not touch production HP bars.
+  await createContextMenu({
+    id: `${CONTEXT_MENU_ID}/hp-label-stage1-prototype`,
+    icons: [{
+      icon: assetUrl("icons/combat-stats.svg"),
+      label: "Test HP Label Prototype (Stage 1)",
+      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
+    }],
+    async onClick(context) {
+      await runPrototypeAction(context, "HP Label Stage 1", showHpLabelStage1Prototype);
     }
   });
 
