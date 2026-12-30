@@ -312,7 +312,7 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     !Number.isFinite(bounds.height) || bounds.height <= 0 ||
     !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y)
   ) {
-    OBR.notification.show("Stage 4C stopped: invalid Token geometry.", "WARNING");
+    OBR.notification.show("Stage 4D stopped: invalid Token geometry.", "WARNING");
     return;
   }
 
@@ -320,10 +320,10 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
 
   // Add the two shapes in separate calls. Both use the exact Stage 3
   // attachment configuration; only size and color differ.
-  const baselineId = PREFIX + "stage4c-blue-frame-" + token.id;
+  const baselineId = PREFIX + "stage4d-blue-reference-" + token.id;
   const baseline: Shape = buildShape()
     .id(baselineId)
-    .name("HP Layout Stage 4C Blue Baseline")
+    .name("HP Layout Stage 4D Blue Reference")
     .position({ x: token.position.x, y: token.position.y })
     .rotation(0)
     .attachedTo(token.id)
@@ -344,10 +344,10 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .strokeWidth(4)
     .build();
 
-  const redId = PREFIX + "stage4c-red-inset-" + token.id;
+  const redId = PREFIX + "stage4d-red-hp-track-" + token.id;
   const red: Shape = buildShape()
     .id(redId)
-    .name("HP Layout Stage 4C Red Inset")
+    .name("HP Layout Stage 4D Red HP Track")
     .position({ x: token.position.x, y: token.position.y })
     .rotation(0)
     .attachedTo(token.id)
@@ -358,8 +358,8 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .disableHit(true)
     .disableAutoZIndex(true)
     .zIndex(token.zIndex + 1001)
-    .width(Math.max(12, Math.min(40, bounds.width * 0.175)))
-    .height(Math.max(8, Math.min(20, bounds.height * 0.175)))
+    .width(bounds.width * 0.8)
+    .height(bounds.height * 0.1)
     .shapeType("RECTANGLE")
     .fillColor("#d94b4b")
     .fillOpacity(0.95)
@@ -373,8 +373,8 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     const baselineAdded = await OBR.scene.local.getItems([baselineId]);
     const baselineConfirmed = baselineAdded.find(item => item.id === baselineId);
     if (!baselineConfirmed) {
-      OBR.notification.show("Stage 4C failed: blue baseline missing after first add.", "WARNING");
-      console.error("Stage 4C blue baseline missing", { baselineId, tokenId: token.id, bounds });
+      OBR.notification.show("Stage 4D failed: blue reference missing after first add.", "WARNING");
+      console.error("Stage 4D blue reference missing", { baselineId, tokenId: token.id, bounds });
       return;
     }
 
@@ -397,7 +397,7 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     }) : null;
 
     const bothExist = Boolean(blueConfirmed && redConfirmed);
-    console.info("Stage 4C sequential two-shape diagnostic", {
+    console.info("Stage 4D HP track dimension diagnostic", {
       tokenId: token.id,
       bounds,
       blue: describe(blueConfirmed),
@@ -407,12 +407,12 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
 
     OBR.notification.show(
       bothExist
-        ? "Stage 4C added: blue outer frame + red inner marker. Check both on the Token."
-        : "Stage 4C warning: blue " + (blueConfirmed ? "found" : "missing") + ", red " + (redConfirmed ? "found" : "missing") + ". Check the extension console.",
+        ? "Stage 4D added: blue reference + red HP track (80% x 10%). Check both on the Token."
+        : "Stage 4D warning: blue " + (blueConfirmed ? "found" : "missing") + ", red " + (redConfirmed ? "found" : "missing") + ". Check the extension console.",
       bothExist ? "INFO" : "WARNING"
     );
   } catch (error) {
-    console.error("Stage 4C sequential two-shape diagnostic failed", error);
-    OBR.notification.show("Stage 4C failed while adding the two markers. Check the extension console.", "WARNING");
+    console.error("Stage 4D HP track dimension diagnostic failed", error);
+    OBR.notification.show("Stage 4D failed while adding the two markers. Check the extension console.", "WARNING");
   }
 }
