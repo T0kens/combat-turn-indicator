@@ -437,10 +437,9 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     lastModified: new Date().toISOString(),
     lastModifiedUserId: OBR.player.id,
     zIndex: token.zIndex + 1005,
-    // Keep the badge fixed and move the direct TEXT box farther up and left.
-    // The previous 0.2-diameter correction was not enough to compensate for
-    // the observed glyph offset, so this calibration uses 0.4 of the badge size.
-    position: { x: badgeX - badgeSize * 0.4, y: badgeY - badgeSize * 0.4 },
+    // Match the proven Condition Badge text geometry: text and circle share
+    // exactly the same center; no optical position offset is applied.
+    position: { x: badgeX, y: badgeY },
     rotation: 0,
     scale: { x: 1, y: 1 },
     metadata: {},
@@ -451,7 +450,7 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     disableAttachmentBehavior: ["ROTATION"],
     text: {
       plainText: "8",
-      richText: [{ type: "paragraph", children: [{ text: "8" }] }],
+      richText: [{ text: "8" }],
       type: "PLAIN",
       width: badgeSize,
       height: badgeSize,
@@ -464,7 +463,7 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
         textAlign: "CENTER",
         textAlignVertical: "MIDDLE",
         fontFamily: "Roboto",
-        fontSize: Math.max(1, badgeSize * 0.48),
+        fontSize: Math.max(1, badgeSize * 0.58),
         fontWeight: 850,
         lineHeight: 1,
         padding: 0
