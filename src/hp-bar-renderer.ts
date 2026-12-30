@@ -396,23 +396,20 @@ async function renderHpBars(): Promise<void> {
     const acValue = role === "GM" ? exactStats?.ac : validAcValues.get(tokenId);
     const hasAc = acValue !== null && acValue !== undefined;
 
-    // Use one fixed base proportion for the HP track. Its rendered dimensions
-    // grow/shrink with the Token dimensions; the track itself stays centered.
-    // The badge diameter remains unchanged and still uses the shorter token dimension.
-    const HP_BAR_WIDTH_RATIO = 0.78;
-    const barWidth = tokenWidth * HP_BAR_WIDTH_RATIO;
-    const baseBarHeight = tokenHeight * 0.075;
-    const barHeight = baseBarHeight * 2;
-    const barBottomInset = tokenHeight * 0.035;
+    // HP is rendered as a Label directly below the Token. AC and THP bubbles
+    // share one horizontal row immediately above that HP Label, matching the
+    // Stat Bubble visual arrangement without covering the HP text or bar.
+    const hpLabelGap = tokenHeight * 0.035;
+    const hpLabelTopY = tokenHeight / 2 + hpLabelGap;
     const badgeSize = minDimension * 0.2;
-    // Keep the original HP overlay Y anchor unchanged while doubling its height.
-    const barLocalY = tokenHeight / 2 - barBottomInset - baseBarHeight / 2;
     const badgeGap = badgeSize * 0.175;
+    const badgeVerticalGap = tokenHeight * 0.015;
     const rightInset = tokenWidth * 0.045;
+    const badgeRowY = hpLabelTopY - badgeVerticalGap - badgeSize / 2;
 
     if (displayStats?.hp) {
-      // GM and players use the exact same HP Label layout. Players receive only
-      // current/max HP; temporary HP remains private and is not rendered.
+      // GM and players use the exact same HP Label layout. THP is rendered
+      // separately as a green bubble above this Label.
       const labelId = displayId(tokenId, "hp-label");
       schedule(makeHpLabel(
         labelId, tokenCenter, tokenWidth, tokenHeight, token.zIndex, displayStats
@@ -420,8 +417,8 @@ async function renderHpBars(): Promise<void> {
     }
 
     const indicators: Array<{ key: "ac" | "thp"; color: string; value: string }> = [];
-    // THP is a separate green badge; it never changes the Current/Max HP Label.
-    // AC remains blue. THP is placed rightmost when both badges are present.
+    // AC and THP occupy the same row immediately above the HP Label.
+    // AC remains blue; THP is green and appears only when its value is positive.
     if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(acValue) });
     const temporaryHp = displayStats?.hp?.temporary ?? 0;
     if (temporaryHp > 0) indicators.push({ key: "thp", color: COLORS.temp, value: String(temporaryHp) });
@@ -430,7 +427,7 @@ async function renderHpBars(): Promise<void> {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;
       const firstCenterX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
       const badgeLocalY = hasHp
-        ? barLocalY - baseBarHeight / 2 - badgeSize / 2
+        ? badgeRowY
         : tokenHeight / 2 - minDimension * 0.045 - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {

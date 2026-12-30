@@ -372,8 +372,8 @@ Reference links:
 
 Use three compact displays attached to the token:
 1. **HP bar:** a horizontal bar directly below the token, showing current HP / maximum HP as readable text and a proportional fill.
-2. **AC bubble:** a compact circular badge near the upper-right area of the token.
-3. **Temp HP bubble:** a second compact circular badge beside the AC bubble, only when Temp HP is greater than zero.
+2. **AC bubble:** a compact blue circular badge in a horizontal row immediately above the HP bar.
+3. **Temp HP bubble:** a compact green circular badge beside the AC bubble in that same row, only when Temp HP is greater than zero.
 
 Keep the badges close to the token and avoid covering its central artwork. The HP bar should remain visually distinct from the token's own image and name label. The display should scale with token size and remain legible at normal tabletop zoom levels.
 
