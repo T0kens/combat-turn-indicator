@@ -409,7 +409,7 @@ async function renderHpBars(): Promise<void> {
     const badgeSize = minDimension * 0.15;
     const badgeGap = badgeSize * 0.175;
     // Restore the previously tested edge-to-edge gap above HP Label.
-    const badgeToLabelGap = tokenHeight * 0.0375;
+    const badgeToLabelGap = tokenHeight * 0.1;
     const rightInset = tokenWidth * 0.045;
     const badgeRowY = hpLabelTopY - badgeToLabelGap - badgeSize / 2;
 
