@@ -321,10 +321,31 @@ async function renderHpBars(): Promise<void> {
   if (additions.length) await OBR.scene.local.addItems(additions);
 }
 
-let queue: Promise<void> = Promise.resolve();
+// Coalesce bursts of scene changes into a single render using the latest scene state.
+// The previous promise chain queued one full render per event, which could build up
+// while a Token was being rotated or dragged.
+let renderInFlight: Promise<void> | null = null;
+let renderRequested = false;
+
 export function syncPlayerHpBars(): Promise<void> {
-  queue = queue.catch(() => undefined).then(renderHpBars).catch(error => {
-    console.warn("Could not synchronize combat stat displays", error);
-  });
-  return queue;
+  renderRequested = true;
+
+  if (!renderInFlight) {
+    renderInFlight = (async () => {
+      while (renderRequested) {
+        renderRequested = false;
+        await renderHpBars();
+      }
+    })()
+      .catch(error => {
+        console.warn("Could not synchronize combat stat displays", error);
+      })
+      .finally(() => {
+        renderInFlight = null;
+        // A request can arrive while the previous render is settling.
+        if (renderRequested) void syncPlayerHpBars();
+      });
+  }
+
+  return renderInFlight;
 }
