@@ -437,9 +437,10 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     lastModified: new Date().toISOString(),
     lastModifiedUserId: OBR.player.id,
     zIndex: token.zIndex + 1005,
-    // The direct TEXT glyph was visibly below and right of the badge center.
-    // Apply a stronger optical correction; keep the badge itself fixed.
-    position: { x: badgeX - badgeSize * 0.2, y: badgeY - badgeSize * 0.2 },
+    // Keep the badge fixed and move the direct TEXT box farther up and left.
+    // The previous 0.2-diameter correction was not enough to compensate for
+    // the observed glyph offset, so this calibration uses 0.4 of the badge size.
+    position: { x: badgeX - badgeSize * 0.4, y: badgeY - badgeSize * 0.4 },
     rotation: 0,
     scale: { x: 1, y: 1 },
     metadata: {},
