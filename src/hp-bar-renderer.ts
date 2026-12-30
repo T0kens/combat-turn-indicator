@@ -44,7 +44,9 @@ function makeShape(
     .name("Combat Stat Shape")
     .position({ x, y })
     .attachedTo(token.id)
-    .disableAttachmentBehavior(["ROTATION"])
+    // Geometry is scaled manually from the Token's unrotated image dimensions.
+    // Disable native SCALE to prevent Owlbear from applying a second scale.
+    .disableAttachmentBehavior(["ROTATION", "SCALE"])
     .layer("ATTACHMENT")
     .locked(true)
     .visible(true)
@@ -72,7 +74,8 @@ function makeText(
   value: string,
   zOffset: number
 ): Text {
-  // Native TEXT uses Token/world-space dimensions and inherits Token scaling.
+  // TEXT geometry and font size are calculated manually from Token dimensions.
+  // Native Attachment SCALE is disabled below to prevent double scaling.
   // Never multiply dimensions by viewport zoom.
   return {
     id,
@@ -92,7 +95,8 @@ function makeText(
     attachedTo: token.id,
     disableHit: true,
     disableAutoZIndex: true,
-    disableAttachmentBehavior: ["ROTATION"],
+    // Match Shape behavior: only POSITION remains native; size is manually scaled.
+    disableAttachmentBehavior: ["ROTATION", "SCALE"],
     text: {
       plainText: value,
       richText: [{ type: "paragraph", children: [{ text: value }] }],
