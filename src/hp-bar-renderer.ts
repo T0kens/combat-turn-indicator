@@ -1,5 +1,5 @@
-import OBR, { buildShape } from "@owlbear-rodeo/sdk";
-import type { Image, Item, Shape, Text } from "@owlbear-rodeo/sdk";
+import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
+import type { Image, Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -96,6 +96,53 @@ function makeRoundedBarParts(
   ];
 }
 
+function makeHpLabel(
+  id: string,
+  token: Item,
+  tokenWidth: number,
+  tokenHeight: number,
+  stats: CombatStats
+): Label {
+  const labelWidth = tokenWidth * 0.78;
+  const labelHeight = tokenHeight * 0.16;
+  const localY = tokenHeight / 2 - labelHeight / 2 - tokenHeight * 0.035;
+  const radians = token.rotation * Math.PI / 180;
+  const position = {
+    x: token.position.x - localY * Math.sin(radians),
+    y: token.position.y + localY * Math.cos(radians)
+  };
+  const hpPercent = Math.max(0, Math.min(100, (stats.hp!.current / stats.hp!.maximum) * 100));
+  const segmentCount = 12;
+  const filledSegments = Math.round(hpPercent / 100 * segmentCount);
+  const hpBar = "▰".repeat(filledSegments) + "▱".repeat(segmentCount - filledSegments);
+  const labelText = `${stats.hp!.current} / ${stats.hp!.maximum}\n${hpBar}`;
+
+  return buildLabel()
+    .id(id)
+    .name("Combat HP Label")
+    .position(position)
+    .attachedTo(token.id)
+    .disableAttachmentBehavior(["ROTATION"])
+    .plainText(labelText)
+    .width(labelWidth)
+    .height(labelHeight)
+    .padding(labelHeight * 0.08)
+    .fontFamily("Roboto")
+    .fontSize(labelHeight * 0.27)
+    .fontWeight(750)
+    .lineHeight(1)
+    .textAlign("CENTER")
+    .textAlignVertical("MIDDLE")
+    .fillColor("#ffffff")
+    .fillOpacity(1)
+    .backgroundColor("#762d36")
+    .backgroundOpacity(0.9)
+    .cornerRadius(labelHeight * 0.18)
+    .minViewScale(1)
+    .maxViewScale(1)
+    .build();
+}
+
 function makeText(
   id: string,
   token: Item,
@@ -189,6 +236,13 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
     return JSON.stringify(oldText.text) !== JSON.stringify(nextText.text);
   }
 
+  if (oldItem.type === "LABEL" && nextItem.type === "LABEL") {
+    const oldLabel = oldItem as Label;
+    const nextLabel = nextItem as Label;
+    return JSON.stringify(oldLabel.text) !== JSON.stringify(nextLabel.text) ||
+      JSON.stringify(oldLabel.style) !== JSON.stringify(nextLabel.style);
+  }
+
   return true;
 }
 
@@ -280,8 +334,10 @@ async function renderHpBars(): Promise<void> {
       !Number.isFinite(token.scale.x) || !Number.isFinite(token.scale.y)
     ) continue;
 
-    const tokenWidth = image.image.width / image.grid.dpi * sceneDpi * Math.abs(token.scale.x);
-    const tokenHeight = image.image.height / image.grid.dpi * sceneDpi * Math.abs(token.scale.y);
+    const baseTokenWidth = image.image.width / image.grid.dpi * sceneDpi;
+    const baseTokenHeight = image.image.height / image.grid.dpi * sceneDpi;
+    const tokenWidth = baseTokenWidth * Math.abs(token.scale.x);
+    const tokenHeight = baseTokenHeight * Math.abs(token.scale.y);
     const minDimension = Math.min(tokenWidth, tokenHeight);
     if (!Number.isFinite(tokenWidth) || !Number.isFinite(tokenHeight) ||
         tokenWidth <= 0 || tokenHeight <= 0 || minDimension <= 0) continue;
@@ -318,7 +374,13 @@ async function renderHpBars(): Promise<void> {
     const badgeGap = badgeSize * 0.175;
     const rightInset = tokenWidth * 0.045;
 
-    if (hasHp) {
+    if (role === "GM" && exactStats?.hp) {
+      // GM uses the exact single-Label layout proven in HP Label Stage 4.
+      // Label dimensions are based on unscaled Token geometry and inherit Token SCALE.
+      const labelId = displayId(tokenId, "hp-label");
+      schedule(makeHpLabel(labelId, token, baseTokenWidth, baseTokenHeight, exactStats), true);
+    } else if (role !== "GM" && hasHp) {
+      // Players receive only the red HP bar; exact HP values remain GM-only.
       const trackId = displayId(tokenId, "hp-track");
       // Center the HP track horizontally on the actual measured Token bounds.
       // Preserve its original vertical offset near the Token's lower edge.
@@ -355,16 +417,6 @@ async function renderHpBars(): Promise<void> {
         }
       }
 
-      // Exact HP is GM-only; player clients only receive the percentage used by the fill.
-      let hpTextId: string | undefined;
-      if (role === "GM" && exactStats?.hp) {
-        hpTextId = displayId(tokenId, "hp-value");
-        schedule(makeText(
-          hpTextId, token, trackPosition.x, trackPosition.y,
-          barWidth, barHeight, barHeight * 0.48,
-          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33
-        ), true);
-      }
     }
 
     const indicators: Array<{ key: "ac"; color: string; value: string }> = [];
