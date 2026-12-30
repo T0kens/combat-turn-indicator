@@ -1,5 +1,5 @@
-import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
-import type { Image, Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
+import OBR, { buildShape } from "@owlbear-rodeo/sdk";
+import type { Image, Item, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -61,7 +61,7 @@ function makeShape(
     .build();
 }
 
-function makeRoundedBar(
+function makeRoundedBarParts(
   id: string,
   token: Item,
   x: number,
@@ -71,32 +71,29 @@ function makeRoundedBar(
   color: string,
   opacity: number,
   zOffset: number
-): Label {
-  // One native Owlbear LABEL renders the complete rounded bar.
-  // Keep it empty and transparent internally; only its background is visible.
-  return buildLabel()
-    .id(id)
-    .name("Combat HP Bar")
-    .position({ x, y })
-    .layer("POINTER")
-    .locked(true)
-    .visible(true)
-    .disableHit(true)
-    .disableAutoZIndex(true)
-    .zIndex(token.zIndex + zOffset)
-    .plainText("")
-    .width(width)
-    .height(height)
-    .padding(0)
-    .fontSize(1)
-    .fillOpacity(0)
-    .strokeOpacity(0)
-    .backgroundColor(color)
-    .backgroundOpacity(opacity)
-    .cornerRadius(height / 2)
-    .pointerWidth(0)
-    .pointerHeight(0)
-    .build();
+): Shape[] {
+  // Build a capsule from native SHAPE items only. Owlbear's ShapeType has no
+  // rounded-rectangle option, so two circular caps overlap a center rectangle.
+  // For a very short fill, use a horizontal ellipse so the left/right ends
+  // remain rounded without creating negative-width geometry.
+  if (width <= height) {
+    return [makeShape(id, token, x, y, width, height, color, opacity, zOffset, "CIRCLE")];
+  }
+
+  return [
+    makeShape(
+      `${id}-left-cap`, token, x, y,
+      height, height, color, opacity, zOffset, "CIRCLE"
+    ),
+    makeShape(
+      id, token, x + height / 2, y,
+      width - height, height, color, opacity, zOffset
+    ),
+    makeShape(
+      `${id}-right-cap`, token, x + width - height, y,
+      height, height, color, opacity, zOffset, "CIRCLE"
+    )
+  ];
 }
 
 function makeText(
@@ -190,13 +187,6 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
     const oldText = oldItem as Text;
     const nextText = nextItem as Text;
     return JSON.stringify(oldText.text) !== JSON.stringify(nextText.text);
-  }
-
-  if (oldItem.type === "LABEL" && nextItem.type === "LABEL") {
-    const oldLabel = oldItem as Label;
-    const nextLabel = nextItem as Label;
-    return JSON.stringify(oldLabel.text) !== JSON.stringify(nextLabel.text) ||
-      JSON.stringify(oldLabel.style) !== JSON.stringify(nextLabel.style);
   }
 
   return true;
@@ -341,10 +331,12 @@ async function renderHpBars(): Promise<void> {
         x: tokenCenter.x - barWidth / 2,
         y: tokenCenter.y + barLocalY
       };
-      schedule(makeRoundedBar(
+      for (const part of makeRoundedBarParts(
         trackId, token, trackPosition.x, trackPosition.y,
         barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
-      ), true);
+      )) {
+        schedule(part, true);
+      }
 
       const percent = hpPercent ?? 0;
       const fillWidth = barWidth * percent / 100;
@@ -356,10 +348,12 @@ async function renderHpBars(): Promise<void> {
           x: trackPosition.x,
           y: trackPosition.y
         };
-        schedule(makeRoundedBar(
+        for (const part of makeRoundedBarParts(
           fillId, token, fillPosition.x, fillPosition.y,
           fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
-        ), true);
+        )) {
+          schedule(part, true);
+        }
       }
 
       // Exact HP is GM-only; player clients only receive the percentage used by the fill.
