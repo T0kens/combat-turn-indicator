@@ -280,10 +280,9 @@ async function renderHpBars(): Promise<void> {
       // Preserve its original vertical offset near the Token's lower edge.
       // Keep all dimensions unchanged.
       const trackPosition = {
-        // Shape.position is the top-left anchor for this rendered rectangle.
-        // Move left by half the full track width so its visual center matches
-        // the Token center. Keep the original Y coordinate unchanged.
-        x: tokenCenter.x - barWidth / 2,
+        // Set the HP track's X position directly to the Token center.
+        // Keep the original Y coordinate and all dimensions unchanged.
+        x: tokenCenter.x,
         y: tokenCenter.y + barLocalY
       };
       schedule(makeShape(
