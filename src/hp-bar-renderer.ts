@@ -262,9 +262,11 @@ async function renderHpBars(): Promise<void> {
     const hasAc = role === "GM" && exactStats?.ac !== null && exactStats?.ac !== undefined;
     const hasTemp = role === "GM" && !!exactStats?.hp && exactStats.hp.temporary > 0;
 
-    // Keep the HP bar proportional to each token dimension.
+    // Use one fixed base proportion for the HP track. Its rendered dimensions
+    // grow/shrink with the Token dimensions; the track itself stays centered.
     // The badge diameter remains unchanged and still uses the shorter token dimension.
-    const barWidth = tokenWidth * 0.78;
+    const HP_BAR_WIDTH_RATIO = 0.78;
+    const barWidth = tokenWidth * HP_BAR_WIDTH_RATIO;
     const barHeight = tokenHeight * 0.075;
     const barBottomInset = tokenHeight * 0.035;
     const badgeSize = minDimension * 0.2;
@@ -289,9 +291,12 @@ async function renderHpBars(): Promise<void> {
       const fillWidth = barWidth * percent / 100;
       const fillId = displayId(tokenId, "hp-fill");
       if (fillWidth > 0.001) {
+        // Keep the fill's left edge fixed relative to the centered track.
+        // Express its center as a remaining-width offset, without calculating
+        // separate left/right edge coordinates.
         const fillPosition = {
-          x: hpBarCenterX - barWidth / 2 + fillWidth / 2,
-          y: tokenCenter.y + barLocalY
+          x: trackPosition.x - (barWidth - fillWidth) / 2,
+          y: trackPosition.y
         };
         schedule(makeShape(
           fillId, token, fillPosition.x, fillPosition.y,
