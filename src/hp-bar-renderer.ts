@@ -3,11 +3,10 @@ import type { Image, Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
-  PLAYER_AC_DATA_KEY,
-  COMBAT_SCENE_ID_KEY
+  PLAYER_AC_DATA_KEY
 } from "./constants";
-import { buildGmCombatStatsMap } from "./combat-runtime";
-import { getBrowserLocalStorage, getPlayerHpMap, type CombatStats } from "./combat-stats";
+import { getSharedCombatStatsMap } from "./combat-runtime";
+import type { CombatStats } from "./combat-stats";
 
 const PREFIX = "combat-turn-indicator-stat-bubble-";
 const LEGACY_PREFIXES = [
@@ -234,13 +233,9 @@ async function renderHpBars(): Promise<void> {
   }
 
   if (role === "GM") {
-    const sceneId = metadata[COMBAT_SCENE_ID_KEY];
-    if (typeof sceneId === "string" && OBR.room.id) {
-      const scope = { roomId: OBR.room.id, sceneId };
-      const storage = getBrowserLocalStorage();
-      playerHpValues = getPlayerHpMap(storage, scope);
-      gmStats = buildGmCombatStatsMap(storage, scope);
-    }
+    const sharedStats = await getSharedCombatStatsMap();
+    gmStats = sharedStats;
+    playerHpValues = Object.fromEntries(Object.entries(sharedStats).filter(([, stats]) => !!stats.hp).map(([id, stats]) => [id, stats.hp]));
   } else {
     // HP visibility is independent from AC visibility. Players may see AC
     // even when the GM has disabled the player-facing HP bar.

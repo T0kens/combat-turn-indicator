@@ -4,6 +4,21 @@ export interface HPData {
   temporary: number;
 }
 
+/** Applies signed damage/healing while respecting D&D temporary HP and max HP rules. */
+export function applyHpAdjustment(hp: HPData, amount: number): HPData {
+  if (!isHPData(hp) || !Number.isFinite(amount) || amount === 0) {
+    throw new TypeError("HP adjustment requires valid HP and a non-zero finite amount");
+  }
+  if (amount > 0) {
+    return { ...hp, current: Math.min(hp.maximum, hp.current + amount) };
+  }
+  let damage = Math.abs(amount);
+  const absorbed = Math.min(hp.temporary, damage);
+  const temporary = hp.temporary - absorbed;
+  damage -= absorbed;
+  return { ...hp, current: Math.max(0, hp.current - damage), temporary };
+}
+
 export interface CombatStats {
   hp: HPData | null;
   ac: number | null;

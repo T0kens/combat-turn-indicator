@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  applyHpAdjustment,
   deleteCombatStats,
   getCombatStatsStorageKey,
   getCombatStatsStoragePrefix,
@@ -101,5 +102,24 @@ test("shared player HP map contains current, maximum and temporary HP for Token 
   writeCombatStats(storage, { ...scope, sceneId: "scene-2" }, { hp: { current: 1, maximum: 5, temporary: 0 }, ac: null });
   assert.deepEqual(getPlayerHpMap(storage, { roomId: scope.roomId, sceneId: scope.sceneId }), {
     "token-1": { current: 9, maximum: 24, temporary: 6 }
+  });
+});
+
+
+test("damage consumes temporary HP before current HP", () => {
+  assert.deepEqual(applyHpAdjustment({ current: 30, maximum: 40, temporary: 5 }, -8), {
+    current: 27, maximum: 40, temporary: 0
+  });
+  assert.deepEqual(applyHpAdjustment({ current: 4, maximum: 40, temporary: 0 }, -12), {
+    current: 0, maximum: 40, temporary: 0
+  });
+});
+
+test("healing increases current HP but never exceeds maximum HP", () => {
+  assert.deepEqual(applyHpAdjustment({ current: 20, maximum: 40, temporary: 5 }, 12), {
+    current: 32, maximum: 40, temporary: 5
+  });
+  assert.deepEqual(applyHpAdjustment({ current: 35, maximum: 40, temporary: 0 }, 12), {
+    current: 40, maximum: 40, temporary: 0
   });
 });

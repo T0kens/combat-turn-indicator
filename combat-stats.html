@@ -31,9 +31,18 @@
       </label>
     </section>
 
+    <section class="adjustment" aria-label="Damage and healing">
+      <label for="hp-adjustment">Damage / Heal</label>
+      <input id="hp-adjustment" type="text" inputmode="decimal" placeholder="-12 / +12" aria-label="Damage or healing amount">
+      <button id="apply-adjustment" type="button">Apply</button>
+    </section>
     <label class="visibility">
       <span>Show HP bar to players</span>
       <input id="show-hp-bar" type="checkbox" checked aria-label="Show HP bar to players">
+    </label>
+    <label class="visibility">
+      <span>Allow players to edit HP / THP / AC</span>
+      <input id="allow-player-edit" type="checkbox" checked aria-label="Allow players to edit combat stats">
     </label>
   </main>
   <script type="module" src="/src/combat-stats-manager.ts"></script>

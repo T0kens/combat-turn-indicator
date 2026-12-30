@@ -505,3 +505,17 @@ Owlbear Scene Metadata is shared room data, not a private storage vault. Values 
 - `src/context-menu.ts`: production menus only; obsolete prototype menu registrations are removed during startup.
 - Prototype-only HP test code and build entry points have been removed from the production package. Existing local prototype overlays are included in renderer cleanup.
 - Automated verification: `npm test`, production build, TypeScript unused-code checks, and `git diff --check` are run before deployment. Visual correctness still requires testing in a live Owlbear room.
+
+
+## 16. Player Combat Stats Editing and Signed HP Adjustments — Version 0.9.35
+
+The current production implementation supersedes earlier local-only editing notes:
+
+- Scene Metadata key `com.example.combat-turn-indicator/player-combat-stats` is the shared canonical Combat Stats map, keyed by Token ID.
+- Existing GM browser-local records are migrated into the shared map when the GM opens **Manage Combat Stats**. Existing shared records take precedence; migration does not overwrite them.
+- Every room participant can open **Manage Combat Stats** for any single selected Token. No Token ownership restriction is applied.
+- Scene Metadata key `com.example.combat-turn-indicator/allow-player-combat-stats-edit` controls player editing. Missing setting defaults to `true`; only the GM can change it through the UI. GM editing remains available regardless of the setting.
+- Players may edit HP current/max, THP, and AC when enabled. HP visibility remains a separate setting: players may edit HP even if the GM has hidden the HP display.
+- Signed adjustment input accepts values such as `-12` and `+12`. Negative values consume THP first, then current HP, with current HP floored at zero. Positive values heal current HP up to maximum and do not change THP.
+- GM and player renderers read the shared canonical map so edits appear consistently. Player-facing HP labels/THP still obey the existing HP visibility setting; AC remains independently published.
+- **Security limitation:** Owlbear SDK 3.1.0 does not expose a server-enforced Scene Metadata write permission. The GM setting gates the supported Extension UI and save path, but a technically capable client could write Scene Metadata directly. Do not describe this as tamper-proof authorization.

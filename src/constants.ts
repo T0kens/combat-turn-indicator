@@ -16,3 +16,6 @@ export const PLAYER_AC_DATA_KEY="com.example.combat-turn-indicator/player-ac-val
 export interface ActiveTurn {tokenId:string;name:string;imageUrl:string;ownerId:string;active:true;updatedAt:number;updatedBy:string;}
 export interface PlayerCondition {id:string;name:string;color:string;icon:string;custom?:boolean;defaultColor?:string;}
 export function isActiveTurn(v:unknown):v is ActiveTurn {return !!v && typeof v==="object" && (v as ActiveTurn).active===true && typeof (v as ActiveTurn).tokenId==="string";}
+
+export const PLAYER_COMBAT_STATS_DATA_KEY="com.example.combat-turn-indicator/player-combat-stats";
+export const PLAYER_COMBAT_STATS_EDIT_KEY="com.example.combat-turn-indicator/allow-player-combat-stats-edit";

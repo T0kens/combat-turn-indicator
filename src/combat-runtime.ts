@@ -3,14 +3,15 @@ import {
   COMBAT_SCENE_ID_KEY,
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
-  PLAYER_AC_DATA_KEY
+  PLAYER_AC_DATA_KEY,
+  PLAYER_COMBAT_STATS_DATA_KEY,
+  PLAYER_COMBAT_STATS_EDIT_KEY
 } from "./constants";
 import {
   getBrowserLocalStorage,
   getCombatStatsStoragePrefix,
   readCombatStats,
-  getPlayerHpMap,
-  getPlayerAcMap,
+  writeCombatStats,
   type CombatStatsScope,
   type StorageLike,
   type CombatStats
@@ -40,6 +41,51 @@ export async function getPlayerHpBarSetting(): Promise<boolean | null> {
   return typeof value === "boolean" ? value : null;
 }
 
+export async function getPlayerCombatStatsEditSetting(): Promise<boolean> {
+  const metadata = await OBR.scene.getMetadata();
+  const value = metadata[PLAYER_COMBAT_STATS_EDIT_KEY];
+  return typeof value === "boolean" ? value : true;
+}
+
+export async function setPlayerCombatStatsEditSetting(allow: boolean): Promise<void> {
+  if (await OBR.player.getRole() !== "GM") throw new Error("Only the GM can change player edit permission.");
+  await OBR.scene.setMetadata({ [PLAYER_COMBAT_STATS_EDIT_KEY]: allow });
+}
+
+export async function getSharedCombatStatsMap(): Promise<Record<string, CombatStats>> {
+  const metadata = await OBR.scene.getMetadata();
+  const raw = metadata[PLAYER_COMBAT_STATS_DATA_KEY];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const result: Record<string, CombatStats> = {};
+  for (const [tokenId, value] of Object.entries(raw)) {
+    if (!value || typeof value !== "object") continue;
+    const candidate = value as CombatStats;
+    const validHp = candidate.hp === null || (
+      !!candidate.hp && Number.isFinite(candidate.hp.current) && candidate.hp.current >= 0 &&
+      Number.isFinite(candidate.hp.maximum) && candidate.hp.maximum > 0 &&
+      Number.isFinite(candidate.hp.temporary) && candidate.hp.temporary >= 0
+    );
+    const validAc = candidate.ac === null || (typeof candidate.ac === "number" && Number.isFinite(candidate.ac) && candidate.ac >= 0);
+    if (validHp && validAc) result[tokenId] = candidate;
+  }
+  return result;
+}
+
+export async function saveSharedCombatStats(tokenId: string, stats: CombatStats): Promise<void> {
+  const role = await OBR.player.getRole();
+  if (role !== "GM" && !(await getPlayerCombatStatsEditSetting())) {
+    throw new Error("The GM has disabled player editing.");
+  }
+  const allStats = await getSharedCombatStatsMap();
+  allStats[tokenId] = stats;
+  await OBR.scene.setMetadata({ [PLAYER_COMBAT_STATS_DATA_KEY]: allStats });
+  if (role === "GM") {
+    const scope = await getCombatStatsScope(tokenId);
+    writeCombatStats(getBrowserLocalStorage(), scope, stats);
+  }
+  await publishPlayerHpBarForToken(tokenId);
+}
+
 export function buildGmCombatStatsMap(
   storage: StorageLike,
   scope: Omit<CombatStatsScope, "tokenId">
@@ -58,52 +104,55 @@ export function buildGmCombatStatsMap(
   return result;
 }
 
-export async function publishPlayerHpBarForToken(tokenId: string): Promise<void> {
+export async function migrateGmLocalCombatStatsToShared(): Promise<void> {
   if (await OBR.player.getRole() !== "GM") return;
-  const enabled = await getPlayerHpBarSetting();
   const sceneId = await ensureCombatSceneId();
   const scope = { roomId: OBR.room.id, sceneId };
-  const storage = getBrowserLocalStorage();
-  const metadata = await OBR.scene.getMetadata();
+  const localStats = buildGmCombatStatsMap(getBrowserLocalStorage(), scope);
+  const sharedStats = await getSharedCombatStatsMap();
+  let changed = false;
+  for (const [tokenId, stats] of Object.entries(localStats)) {
+    if (sharedStats[tokenId] === undefined) {
+      sharedStats[tokenId] = stats;
+      changed = true;
+    }
+  }
+  if (changed) await OBR.scene.setMetadata({ [PLAYER_COMBAT_STATS_DATA_KEY]: sharedStats });
+  const visibility = await getPlayerHpBarSetting();
+  if (visibility !== null) await setPlayerHpBarSetting(visibility);
+}
 
+export async function publishPlayerHpBarForToken(tokenId: string): Promise<void> {
+  const enabled = await getPlayerHpBarSetting();
+  const metadata = await OBR.scene.getMetadata();
+  const statsMap = await getSharedCombatStatsMap();
+  const stats = statsMap[tokenId];
   const hpMap: Record<string, { current: number; maximum: number; temporary: number }> = metadata[PLAYER_HP_BAR_DATA_KEY]
     && typeof metadata[PLAYER_HP_BAR_DATA_KEY] === "object"
     ? { ...(metadata[PLAYER_HP_BAR_DATA_KEY] as Record<string, { current: number; maximum: number; temporary: number }>) }
     : {};
-  const stats = readCombatStats(storage, { ...scope, tokenId });
-  const hp = enabled && stats?.hp ? {
-    current: stats.hp.current,
-    maximum: stats.hp.maximum,
-    temporary: stats.hp.temporary
-  } : null;
+  const hp = enabled && stats?.hp ? { ...stats.hp } : null;
   if (hp === null) delete hpMap[tokenId];
   else hpMap[tokenId] = hp;
 
-  // AC is shared with all room participants independently of the HP setting.
-  // Exact current/max/temp HP values are shared only while player HP display is ON.
   const acMap: Record<string, number> = metadata[PLAYER_AC_DATA_KEY]
     && typeof metadata[PLAYER_AC_DATA_KEY] === "object"
     ? { ...(metadata[PLAYER_AC_DATA_KEY] as Record<string, number>) }
     : {};
-  if (stats?.ac !== null && stats?.ac !== undefined && Number.isFinite(stats.ac) && stats.ac >= 0) {
-    acMap[tokenId] = stats.ac;
-  } else {
-    delete acMap[tokenId];
-  }
-
-  await OBR.scene.setMetadata({
-    [PLAYER_HP_BAR_DATA_KEY]: hpMap,
-    [PLAYER_AC_DATA_KEY]: acMap
-  });
+  if (stats?.ac !== null && stats?.ac !== undefined && Number.isFinite(stats.ac) && stats.ac >= 0) acMap[tokenId] = stats.ac;
+  else delete acMap[tokenId];
+  await OBR.scene.setMetadata({ [PLAYER_HP_BAR_DATA_KEY]: hpMap, [PLAYER_AC_DATA_KEY]: acMap });
 }
 
 export async function setPlayerHpBarSetting(show: boolean): Promise<void> {
   if (await OBR.player.getRole() !== "GM") throw new Error("Only the GM can change HP visibility.");
-  const sceneId = await ensureCombatSceneId();
-  const scope = { roomId: OBR.room.id, sceneId };
-  const storage = getBrowserLocalStorage();
-  const playerHpBars = show ? getPlayerHpMap(storage, scope) : {};
-  const playerAcValues = getPlayerAcMap(storage, scope);
+  const statsMap = await getSharedCombatStatsMap();
+  const playerHpBars: Record<string, { current: number; maximum: number; temporary: number }> = {};
+  const playerAcValues: Record<string, number> = {};
+  for (const [tokenId, stats] of Object.entries(statsMap)) {
+    if (show && stats.hp) playerHpBars[tokenId] = { ...stats.hp };
+    if (stats.ac !== null) playerAcValues[tokenId] = stats.ac;
+  }
   await OBR.scene.setMetadata({
     [PLAYER_HP_BAR_VISIBILITY_KEY]: show,
     [PLAYER_HP_BAR_DATA_KEY]: playerHpBars,
