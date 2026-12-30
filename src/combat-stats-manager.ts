@@ -89,9 +89,11 @@ async function applyAdjustment() {
 async function init() {
   await OBR.onReady(async () => {
     isGm = await OBR.player.getRole() === "GM";
+    const requestedItemId = new URLSearchParams(window.location.search).get("itemId");
     const selection = await OBR.player.getSelection();
-    if (!selection?.length) { setStatus("Select one token", true); return; }
-    const selectedItems = await OBR.scene.items.getItems(selection);
+    const targetIds = requestedItemId ? [requestedItemId] : selection;
+    if (!targetIds?.length) { setStatus("Select one token", true); return; }
+    const selectedItems = await OBR.scene.items.getItems(targetIds);
     const token = selectedItems.find(item => item.layer !== "ATTACHMENT");
     if (!token) { setStatus("Select a token", true); return; }
     tokenId = token.id;

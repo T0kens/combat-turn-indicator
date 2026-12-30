@@ -4,10 +4,10 @@ import { activateTurn, endTurn } from "./turn-state";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
 
-// Owlbear can retain an embedded context-menu page after its menu registration
-// is refreshed. A versioned URL forces the updated production UI to load.
+// Owlbear can retain a context-menu page after its menu registration is
+// refreshed. A versioned URL forces the updated production modal to load.
 const combatStatsUrl = new URL(assetUrl("combat-stats.html"));
-combatStatsUrl.searchParams.set("v", "0.9.44");
+combatStatsUrl.searchParams.set("v", "0.9.45");
 
 async function createContextMenu(
   menu: Parameters<typeof OBR.contextMenu.create>[0]
@@ -111,9 +111,14 @@ export async function registerContextMenu(): Promise<void> {
       label: "Manage Combat Stats",
       filter: { min: 1, max: 1 }
     }],
-    embed: {
-      url: combatStatsUrl.toString(),
-      height: 160
+    async onClick(context) {
+      if (context.items.length !== 1) return;
+      await OBR.modal.open({
+        id: `${CONTEXT_MENU_ID}/manage-combat-stats-window`,
+        url: `${combatStatsUrl.toString()}&itemId=${encodeURIComponent(context.items[0].id)}`,
+        width: 560,
+        height: 680
+      });
     }
   });
 }
