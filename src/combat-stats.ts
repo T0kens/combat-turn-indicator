@@ -134,3 +134,27 @@ export function getBrowserLocalStorage(): StorageLike {
   }
   return window.localStorage;
 }
+
+
+/** Returns current/max HP values for identical GM/player Label rendering. */
+export function getPlayerHpMap(
+  storage: StorageLike,
+  scope: Omit<CombatStatsScope, "tokenId">
+): Record<string, { current: number; maximum: number }> {
+  const prefix = [
+    STORAGE_NAMESPACE,
+    encodeURIComponent(scope.roomId),
+    encodeURIComponent(scope.sceneId)
+  ].join(":") + ":";
+  const result: Record<string, { current: number; maximum: number }> = {};
+  const browserStorage = storage as StorageLike & { length?: number; key?: (index: number) => string | null };
+  if (typeof browserStorage.length !== "number" || typeof browserStorage.key !== "function") return result;
+  for (let index = 0; index < browserStorage.length; index++) {
+    const key = browserStorage.key(index);
+    if (!key?.startsWith(prefix)) continue;
+    const tokenId = decodeURIComponent(key.slice(prefix.length));
+    const stats = readCombatStats(storage, { ...scope, tokenId });
+    if (stats?.hp) result[tokenId] = { current: stats.hp.current, maximum: stats.hp.maximum };
+  }
+  return result;
+}

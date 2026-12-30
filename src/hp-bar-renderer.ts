@@ -6,8 +6,8 @@ import {
   PLAYER_AC_DATA_KEY,
   COMBAT_SCENE_ID_KEY
 } from "./constants";
-import { buildPlayerHpBarMap, buildGmCombatStatsMap } from "./combat-runtime";
-import { getBrowserLocalStorage, type CombatStats } from "./combat-stats";
+import { buildGmCombatStatsMap } from "./combat-runtime";
+import { getBrowserLocalStorage, getPlayerHpMap, type CombatStats } from "./combat-stats";
 
 const PREFIX = "combat-turn-indicator-stat-bubble-";
 const LEGACY_PREFIXES = ["combat-turn-indicator-hp-bar-", "combat-turn-indicator-gm-stats-"];
@@ -261,7 +261,7 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
 
 async function renderHpBars(): Promise<void> {
   const [metadata, role] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole()]);
-  let percentages: Record<string, unknown> = {};
+  let playerHpValues: Record<string, unknown> = {};
   let playerAcValues: Record<string, unknown> = {};
   let gmStats: Record<string, CombatStats> = {};
 
@@ -275,7 +275,7 @@ async function renderHpBars(): Promise<void> {
     if (typeof sceneId === "string" && OBR.room.id) {
       const scope = { roomId: OBR.room.id, sceneId };
       const storage = getBrowserLocalStorage();
-      percentages = buildPlayerHpBarMap(storage, scope);
+      playerHpValues = getPlayerHpMap(storage, scope);
       gmStats = buildGmCombatStatsMap(storage, scope);
     }
   } else {
@@ -283,7 +283,7 @@ async function renderHpBars(): Promise<void> {
     // even when the GM has disabled the player-facing HP bar.
     if (metadata[PLAYER_HP_BAR_VISIBILITY_KEY] === true) {
       const rawMap = metadata[PLAYER_HP_BAR_DATA_KEY];
-      percentages = rawMap && typeof rawMap === "object" ? rawMap as Record<string, unknown> : {};
+      playerHpValues = rawMap && typeof rawMap === "object" ? rawMap as Record<string, unknown> : {};
     }
   }
 
@@ -293,12 +293,16 @@ async function renderHpBars(): Promise<void> {
     )
   );
 
-  const validPercentages = new Map<string, number>(
-    Object.entries(percentages).filter((entry): entry is [string, number] =>
-      typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] >= 0 && entry[1] <= 100
-    )
-  );
-  const tokenIds = [...new Set([...validPercentages.keys(), ...validAcValues.keys(), ...Object.keys(gmStats)])];
+  const validPlayerHpValues = new Map<string, { current: number; maximum: number }>();
+  for (const [id, value] of Object.entries(playerHpValues)) {
+    if (!value || typeof value !== "object") continue;
+    const hp = value as { current?: unknown; maximum?: unknown };
+    if (typeof hp.current === "number" && Number.isFinite(hp.current) && hp.current >= 0 &&
+        typeof hp.maximum === "number" && Number.isFinite(hp.maximum) && hp.maximum > 0) {
+      validPlayerHpValues.set(id, { current: hp.current, maximum: hp.maximum });
+    }
+  }
+  const tokenIds = [...new Set([...validPlayerHpValues.keys(), ...validAcValues.keys(), ...Object.keys(gmStats)])];
   const local = await OBR.scene.local.getItems();
   const existing = new Map(local
     .filter(item =>
@@ -381,9 +385,10 @@ async function renderHpBars(): Promise<void> {
     const belowTokenGap = tokenHeight * 0.035;
     const referenceHalfHeight = tokenHeight / 2;
 
-    const hpPercent = validPercentages.get(tokenId);
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
-    const hasHp = role === "GM" ? !!exactStats?.hp : hpPercent !== undefined;
+    const playerHp = validPlayerHpValues.get(tokenId);
+    const displayStats = role === "GM" ? exactStats : playerHp ? { hp: { ...playerHp, temporary: 0 }, ac: null } : undefined;
+    const hasHp = !!displayStats?.hp;
     const acValue = role === "GM" ? exactStats?.ac : validAcValues.get(tokenId);
     const hasAc = acValue !== null && acValue !== undefined;
 
@@ -401,48 +406,13 @@ async function renderHpBars(): Promise<void> {
     const badgeGap = badgeSize * 0.175;
     const rightInset = tokenWidth * 0.045;
 
-    if (role === "GM" && exactStats?.hp) {
-      // GM uses the approved single-Label HP format.
-      // The Label is unattached, so current scaled Token dimensions are applied once.
+    if (displayStats?.hp) {
+      // GM and players use the exact same HP Label layout. Players receive only
+      // current/max HP; temporary HP remains private and is not rendered.
       const labelId = displayId(tokenId, "hp-label");
       schedule(makeHpLabel(
-        labelId, tokenCenter, tokenWidth, tokenHeight, token.zIndex, exactStats
+        labelId, tokenCenter, tokenWidth, tokenHeight, token.zIndex, displayStats
       ), true);
-    } else if (role !== "GM" && hasHp) {
-      // Players receive only the red HP bar; exact HP values remain GM-only.
-      const trackId = displayId(tokenId, "hp-track");
-      // Center the player HP track horizontally and place it below the
-      // Token's 0-degree reference edge, independent of its current rotation.
-      const trackPosition = {
-        // Shape.position is the top-left anchor; use the unrotated reference edge.
-        x: tokenCenter.x - barWidth / 2,
-        y: tokenCenter.y + referenceHalfHeight + belowTokenGap
-      };
-      for (const part of makeRoundedBarParts(
-        trackId, token, trackPosition.x, trackPosition.y,
-        barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
-      )) {
-        schedule(part, true);
-      }
-
-      const percent = hpPercent ?? 0;
-      const fillWidth = barWidth * percent / 100;
-      const fillId = displayId(tokenId, "hp-fill");
-      if (fillWidth > 0.001) {
-        // The fill shares the track's left edge; its width alone reflects HP%.
-        const fillPosition = {
-          // Shape.position is its top-left anchor; share the track's left edge.
-          x: trackPosition.x,
-          y: trackPosition.y
-        };
-        for (const part of makeRoundedBarParts(
-          fillId, token, fillPosition.x, fillPosition.y,
-          fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
-        )) {
-          schedule(part, true);
-        }
-      }
-
     }
 
     const indicators: Array<{ key: "ac"; color: string; value: string }> = [];

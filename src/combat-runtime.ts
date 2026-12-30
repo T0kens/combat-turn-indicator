@@ -10,6 +10,7 @@ import {
   getCombatStatsStorageKey,
   readCombatStats,
   getPlayerHpBarPercent,
+  getPlayerHpMap,
   getPlayerAcMap,
   type CombatStatsScope,
   type StorageLike,
@@ -48,26 +49,6 @@ function sceneStoragePrefix(scope: Omit<CombatStatsScope, "tokenId">): string {
   ].join(":") + ":";
 }
 
-export function buildPlayerHpBarMap(
-  storage: StorageLike,
-  scope: Omit<CombatStatsScope, "tokenId">
-): Record<string, number> {
-  const prefix = sceneStoragePrefix(scope);
-  const result: Record<string, number> = {};
-  const browserStorage = storage as StorageLike & { length?: number; key?: (index: number) => string | null };
-  if (typeof browserStorage.length !== "number" || typeof browserStorage.key !== "function") return result;
-  for (let index = 0; index < browserStorage.length; index++) {
-    const key = browserStorage.key(index);
-    if (!key?.startsWith(prefix)) continue;
-    const tokenId = decodeURIComponent(key.slice(prefix.length));
-    const stats = readCombatStats(storage, { ...scope, tokenId });
-    const percent = getPlayerHpBarPercent(stats);
-    if (percent !== null) result[tokenId] = percent;
-  }
-  return result;
-}
-
-
 export function buildGmCombatStatsMap(
   storage: StorageLike,
   scope: Omit<CombatStatsScope, "tokenId">
@@ -94,7 +75,7 @@ export async function publishPlayerHpBarMap(): Promise<void> {
     return;
   }
   const sceneId = await ensureCombatSceneId();
-  const map = buildPlayerHpBarMap(getBrowserLocalStorage(), {
+  const map = getPlayerHpMap(getBrowserLocalStorage(), {
     roomId: OBR.room.id,
     sceneId
   });
@@ -109,17 +90,17 @@ export async function publishPlayerHpBarForToken(tokenId: string): Promise<void>
   const storage = getBrowserLocalStorage();
   const metadata = await OBR.scene.getMetadata();
 
-  const hpMap: Record<string, number> = metadata[PLAYER_HP_BAR_DATA_KEY]
+  const hpMap: Record<string, { current: number; maximum: number }> = metadata[PLAYER_HP_BAR_DATA_KEY]
     && typeof metadata[PLAYER_HP_BAR_DATA_KEY] === "object"
-    ? { ...(metadata[PLAYER_HP_BAR_DATA_KEY] as Record<string, number>) }
+    ? { ...(metadata[PLAYER_HP_BAR_DATA_KEY] as Record<string, { current: number; maximum: number }>) }
     : {};
   const stats = readCombatStats(storage, { ...scope, tokenId });
-  const percent = enabled ? getPlayerHpBarPercent(stats) : null;
-  if (percent === null) delete hpMap[tokenId];
-  else hpMap[tokenId] = percent;
+  const hp = enabled && stats?.hp ? { current: stats.hp.current, maximum: stats.hp.maximum } : null;
+  if (hp === null) delete hpMap[tokenId];
+  else hpMap[tokenId] = hp;
 
   // AC is intentionally shared with all room participants, independently of
-  // the HP visibility setting. Only the AC number is published, never exact HP.
+  // the HP visibility setting. Player HP values are shared only when enabled.
   const acMap: Record<string, number> = metadata[PLAYER_AC_DATA_KEY]
     && typeof metadata[PLAYER_AC_DATA_KEY] === "object"
     ? { ...(metadata[PLAYER_AC_DATA_KEY] as Record<string, number>) }
@@ -141,7 +122,7 @@ export async function setPlayerHpBarSetting(show: boolean): Promise<void> {
   const sceneId = await ensureCombatSceneId();
   const scope = { roomId: OBR.room.id, sceneId };
   const storage = getBrowserLocalStorage();
-  const playerHpBars = show ? buildPlayerHpBarMap(storage, scope) : {};
+  const playerHpBars = show ? getPlayerHpMap(storage, scope) : {};
   const playerAcValues = getPlayerAcMap(storage, scope);
   await OBR.scene.setMetadata({
     [PLAYER_HP_BAR_VISIBILITY_KEY]: show,

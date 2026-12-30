@@ -13,7 +13,7 @@ test("HP bar visibility fails closed until a valid shared setting exists", () =>
   assert.equal(readPlayerHpBarVisibility(false), false);
 });
 
-test("player-facing HP data contains only token ID and percentage", () => {
+test("legacy HP visibility helper remains percentage-only", () => {
   const stats = { hp: { current: 12, maximum: 20, temporary: 4 }, ac: 17 };
   const bar = createPlayerHpBar("token-1", stats, true);
   assert.deepEqual(bar, { tokenId: "token-1", percent: 60 });

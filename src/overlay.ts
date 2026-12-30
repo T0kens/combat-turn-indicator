@@ -97,9 +97,12 @@ async function renderCombatStats(tokenId: string) {
     if (!visibleToPlayers) return;
     const raw = metadata[PLAYER_HP_BAR_DATA_KEY];
     const map = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
-    const percent = map[tokenId];
-    if (typeof percent !== "number" || !Number.isFinite(percent)) return;
-    hpFill.style.width = Math.max(0, Math.min(100, percent)) + "%";
+    const hp = map[tokenId] as { current?: unknown; maximum?: unknown } | undefined;
+    if (!hp || typeof hp.current !== "number" || !Number.isFinite(hp.current) ||
+        typeof hp.maximum !== "number" || !Number.isFinite(hp.maximum) || hp.maximum <= 0) return;
+    const percent = Math.max(0, Math.min(100, hp.current / hp.maximum * 100));
+    hpValue.textContent = "HP " + hp.current + "/" + hp.maximum;
+    hpFill.style.width = percent + "%";
     hpPanel.classList.remove("is-hidden");
   } catch (error) {
     console.warn("Could not render combat stats in Your Turn card", error);
