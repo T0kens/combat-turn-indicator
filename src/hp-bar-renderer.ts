@@ -403,9 +403,12 @@ async function renderHpBars(): Promise<void> {
     const hpLabelTopY = tokenHeight / 2 + hpLabelGap;
     const badgeSize = minDimension * 0.2;
     const badgeGap = badgeSize * 0.175;
-    const badgeVerticalGap = tokenHeight * 0.015;
     const rightInset = tokenWidth * 0.045;
-    const badgeRowY = hpLabelTopY - badgeVerticalGap - badgeSize / 2;
+    // Keep the badges fully above the Token's lower edge. This leaves a
+    // clear visual gap before the HP Label below the Token, even when the
+    // Label's rendered bounds are slightly larger than its nominal height.
+    const badgeBottomInset = tokenHeight * 0.02;
+    const badgeRowY = referenceHalfHeight - badgeBottomInset - badgeSize / 2;
 
     if (displayStats?.hp) {
       // GM and players use the exact same HP Label layout. THP is rendered
@@ -419,16 +422,17 @@ async function renderHpBars(): Promise<void> {
     const indicators: Array<{ key: "ac" | "thp"; color: string; value: string }> = [];
     // AC and THP occupy the same row immediately above the HP Label.
     // AC remains blue; THP is green and appears only when its value is positive.
-    if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(acValue) });
     const temporaryHp = displayStats?.hp?.temporary ?? 0;
+    // Right-aligned row: THP is always the left badge and AC the right badge.
     if (temporaryHp > 0) indicators.push({ key: "thp", color: COLORS.temp, value: String(temporaryHp) });
+    if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(acValue) });
 
     if (indicators.length) {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;
       const firstCenterX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
       const badgeLocalY = hasHp
         ? badgeRowY
-        : tokenHeight / 2 - minDimension * 0.045 - badgeSize / 2;
+        : tokenHeight / 2 - badgeBottomInset - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {
         const localX = firstCenterX + index * (badgeSize + badgeGap);
