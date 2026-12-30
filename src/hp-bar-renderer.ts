@@ -386,9 +386,12 @@ async function renderHpBars(): Promise<void> {
       // GM and players use the exact same HP Label layout. THP is rendered
       // separately as a green bubble above this Label.
       const labelId = displayId(tokenId, "hp-label");
+      // Update the existing Label in place while the Token is moving/resizing.
+      // Recreating it on every geometry change caused delete/add churn and
+      // visible lag during continuous drag and resize interactions.
       schedule(makeHpLabel(
         labelId, tokenCenter, tokenWidth, tokenHeight, token.zIndex, displayStats
-      ), true);
+      ));
     }
 
     const indicators: Array<{ key: "height" | "thp" | "ac"; color: string; value: string }> = [];
