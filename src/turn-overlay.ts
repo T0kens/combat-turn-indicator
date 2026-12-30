@@ -11,7 +11,7 @@ let listenerRegistered=false;
 
 function overlayUrl(){
  const url=new URL("overlay.html",window.location.href);
- url.searchParams.set("v","0.9.48");
+ url.searchParams.set("v","0.9.49");
  return url.toString();
 }
 
