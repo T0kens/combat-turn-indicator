@@ -1,5 +1,5 @@
-import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
-import type { Item, Label, Shape } from "@owlbear-rodeo/sdk";
+import OBR, { buildShape } from "@owlbear-rodeo/sdk";
+import type { Item, Shape, Text } from "@owlbear-rodeo/sdk";
 
 const PREFIX = "combat-turn-indicator-hp-prototype-";
 
@@ -306,28 +306,24 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     return;
   }
 
-  const [bounds, viewportScale] = await Promise.all([
-    OBR.scene.items.getItemBounds([token.id]),
-    OBR.viewport.getScale()
-  ]);
+  const bounds = await OBR.scene.items.getItemBounds([token.id]);
   if (
     !Number.isFinite(bounds.width) || bounds.width <= 0 ||
     !Number.isFinite(bounds.height) || bounds.height <= 0 ||
-    !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y) ||
-    !Number.isFinite(viewportScale) || viewportScale <= 0
+    !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y)
   ) {
-    OBR.notification.show("Stage 4I stopped: invalid Token geometry.", "WARNING");
+    OBR.notification.show("Stage 4J stopped: invalid Token geometry.", "WARNING");
     return;
   }
 
   await removeDiagnosticsForToken(token.id);
 
-  // Add three shapes and one label sequentially using the proven attachment configuration.
-  // The blue reference stays centered; HP track, fill, and value sit near the lower edge.
-  const baselineId = PREFIX + "stage4i-blue-reference-" + token.id;
+  // Stage 4J compares direct TEXT rendering against the previous LABEL attempt.
+  // The blue reference stays centered; HP track, fill, and text sit near the lower edge.
+  const baselineId = PREFIX + "stage4j-blue-reference-" + token.id;
   const baseline: Shape = buildShape()
     .id(baselineId)
-    .name("HP Layout Stage 4I Blue Reference")
+    .name("HP Layout Stage 4J Blue Reference")
     .position({ x: token.position.x, y: token.position.y })
     .rotation(0)
     .attachedTo(token.id)
@@ -351,10 +347,10 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
   const trackWidth = bounds.width * 0.8;
   const trackHeight = bounds.height * 0.1;
   const barY = bounds.max.y - bounds.height * 0.035 - trackHeight / 2;
-  const redId = PREFIX + "stage4i-red-hp-track-" + token.id;
+  const redId = PREFIX + "stage4j-red-hp-track-" + token.id;
   const red: Shape = buildShape()
     .id(redId)
-    .name("HP Layout Stage 4I Red HP Track")
+    .name("HP Layout Stage 4J Red HP Track")
     .position({ x: bounds.center.x, y: barY })
     .rotation(0)
     .attachedTo(token.id)
@@ -376,10 +372,10 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
 
   // 50% HP fill, anchored to the track's left edge.
   const fillWidth = trackWidth * 0.5;
-  const fillId = PREFIX + "stage4i-red-hp-fill-" + token.id;
+  const fillId = PREFIX + "stage4j-red-hp-fill-" + token.id;
   const fill: Shape = buildShape()
     .id(fillId)
-    .name("HP Layout Stage 4I Red HP Fill")
+    .name("HP Layout Stage 4J Red HP Fill")
     .position({
       x: bounds.center.x - trackWidth / 2 + fillWidth / 2,
       y: barY
@@ -402,47 +398,56 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .strokeWidth(0)
     .build();
 
-  const hpTextId = PREFIX + "stage4i-hp-value-" + token.id;
-  const screenWidth = Math.max(1, trackWidth * viewportScale);
-  const screenHeight = Math.max(1, trackHeight * viewportScale);
-  const hpText: Label = buildLabel()
-    .id(hpTextId)
-    .name("HP Layout Stage 4I HP Value")
-    .position({ x: bounds.center.x, y: barY })
-    .attachedTo(token.id)
-    .layer("ATTACHMENT")
-    .locked(true)
-    .visible(true)
-    .disableHit(true)
-    .disableAutoZIndex(true)
-    .disableAttachmentBehavior(["ROTATION"])
-    .zIndex(token.zIndex + 1003)
-    .plainText("37 / 52")
-    .width(screenWidth)
-    .height(screenHeight)
-    .padding(0)
-    .fontFamily("Roboto")
-    .fontSize(Math.max(1, trackHeight * 0.48 * viewportScale))
-    .fontWeight(850)
-    .textAlign("CENTER")
-    .textAlignVertical("MIDDLE")
-    .lineHeight(1)
-    .fillColor("#ffffff")
-    .fillOpacity(1)
-    .strokeOpacity(0)
-    .strokeWidth(0)
-    .backgroundColor("#000000")
-    .backgroundOpacity(0)
-    .cornerRadius(999)
-    .build();
+  const hpTextId = PREFIX + "stage4j-hp-value-" + token.id;
+  const hpText: Text = {
+    id: hpTextId,
+    name: "HP Layout Stage 4J Direct Text Value",
+    type: "TEXT",
+    visible: true,
+    locked: true,
+    createdUserId: OBR.player.id,
+    lastModified: new Date().toISOString(),
+    lastModifiedUserId: OBR.player.id,
+    zIndex: token.zIndex + 1003,
+    position: { x: bounds.center.x, y: barY },
+    rotation: 0,
+    scale: { x: 1, y: 1 },
+    metadata: {},
+    layer: "ATTACHMENT",
+    attachedTo: token.id,
+    disableHit: true,
+    disableAutoZIndex: true,
+    disableAttachmentBehavior: ["ROTATION"],
+    text: {
+      plainText: "37 / 52",
+      richText: [{ type: "paragraph", children: [{ text: "37 / 52" }] }],
+      type: "PLAIN",
+      width: trackWidth,
+      height: trackHeight,
+      style: {
+        fillColor: "#ffffff",
+        fillOpacity: 1,
+        strokeColor: "#ffffff",
+        strokeOpacity: 0,
+        strokeWidth: 0,
+        textAlign: "CENTER",
+        textAlignVertical: "MIDDLE",
+        fontFamily: "Roboto",
+        fontSize: Math.max(1, trackHeight * 0.48),
+        fontWeight: 850,
+        lineHeight: 1,
+        padding: 0
+      }
+    }
+  };
 
   try {
     await OBR.scene.local.addItems([baseline]);
     const baselineAdded = await OBR.scene.local.getItems([baselineId]);
     const baselineConfirmed = baselineAdded.find(item => item.id === baselineId);
     if (!baselineConfirmed) {
-      OBR.notification.show("Stage 4I failed: blue reference missing after first add.", "WARNING");
-      console.error("Stage 4I blue reference missing", { baselineId, tokenId: token.id, bounds });
+      OBR.notification.show("Stage 4J failed: blue reference missing after first add.", "WARNING");
+      console.error("Stage 4J blue reference missing", { baselineId, tokenId: token.id, bounds });
       return;
     }
 
@@ -451,8 +456,8 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     const trackAdded = await OBR.scene.local.getItems([redId]);
     const trackConfirmed = trackAdded.find(item => item.id === redId);
     if (!trackConfirmed) {
-      OBR.notification.show("Stage 4I failed: HP track missing after second add.", "WARNING");
-      console.error("Stage 4I HP track missing", { redId, tokenId: token.id, bounds });
+      OBR.notification.show("Stage 4J failed: HP track missing after second add.", "WARNING");
+      console.error("Stage 4J HP track missing", { redId, tokenId: token.id, bounds });
       return;
     }
 
@@ -460,8 +465,8 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     const fillAdded = await OBR.scene.local.getItems([fillId]);
     const fillConfirmedAfterAdd = fillAdded.find(item => item.id === fillId);
     if (!fillConfirmedAfterAdd) {
-      OBR.notification.show("Stage 4I failed: HP fill missing after third add.", "WARNING");
-      console.error("Stage 4I HP fill missing", { fillId, tokenId: token.id, bounds });
+      OBR.notification.show("Stage 4J failed: HP fill missing after third add.", "WARNING");
+      console.error("Stage 4J HP fill missing", { fillId, tokenId: token.id, bounds });
       return;
     }
 
@@ -485,10 +490,10 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     }) : null;
 
     const allExist = Boolean(blueConfirmed && redConfirmed && fillConfirmed && textConfirmed);
-    console.info("Stage 4I HP text diagnostic", {
+    console.info("Stage 4J direct TEXT diagnostic", {
       tokenId: token.id,
       bounds,
-      viewportScale,
+      textRepresentation: "TEXT",
       blue: describe(blueConfirmed),
       track: describe(redConfirmed),
       fill: describe(fillConfirmed),
@@ -500,12 +505,12 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
 
     OBR.notification.show(
       allExist
-        ? "Stage 4I added: HP track + 50% fill + centered 37 / 52 text. Check the Token."
-        : "Stage 4I warning: blue " + (blueConfirmed ? "found" : "missing") + ", track " + (redConfirmed ? "found" : "missing") + ", fill " + (fillConfirmed ? "found" : "missing") + ", text " + (textConfirmed ? "found" : "missing") + ". Check the extension console.",
+        ? "Stage 4J added: HP track + 50% fill + centered 37 / 52 direct TEXT. Check the Token."
+        : "Stage 4J warning: blue " + (blueConfirmed ? "found" : "missing") + ", track " + (redConfirmed ? "found" : "missing") + ", fill " + (fillConfirmed ? "found" : "missing") + ", text " + (textConfirmed ? "found" : "missing") + ". Check the extension console.",
       allExist ? "INFO" : "WARNING"
     );
   } catch (error) {
-    console.error("Stage 4I HP text diagnostic failed", error);
-    OBR.notification.show("Stage 4I failed while adding the four layers. Check the extension console.", "WARNING");
+    console.error("Stage 4J direct TEXT diagnostic failed", error);
+    OBR.notification.show("Stage 4J failed while adding the four layers. Check the extension console.", "WARNING");
   }
 }
