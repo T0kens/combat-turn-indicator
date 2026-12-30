@@ -10,7 +10,9 @@ let opening:Promise<void>|null=null;
 let listenerRegistered=false;
 
 function overlayUrl(){
- return new URL("overlay.html",window.location.href).toString();
+ const url=new URL("overlay.html",window.location.href);
+ url.searchParams.set("v","0.9.48");
+ return url.toString();
 }
 
 function sendOverlayMessage(type:"SHOW"|"HIDE",turn?:ActiveTurn){
@@ -34,38 +36,48 @@ function registerOverlayListener(){
 export async function prepareTurnOverlay(){
  registerOverlayListener();
  try{await OBR.modal.close(OVERLAY_MODAL_ID);}catch{/* Remove any legacy modal. */}
- if(popoverOpen)return opening??Promise.resolve();
- popoverOpen=true;
- // A previous Owlbear iframe can survive an extension background reload.
- // Close the old instance so the new iframe always starts and sends READY.
- try{await OBR.popover.close(POPOVER_ID);}catch{/* No previous popover exists. */}
- // Popover anchors use screen coordinates. Convert the center of the actual
- // Owlbear viewport instead of using window.screen (physical monitor) or
- // window.innerWidth (the extension iframe's narrower width).
- const viewportWidth=await OBR.viewport.getWidth();
- // Popover POSITION anchors use viewport screen coordinates directly.
- // Do not transform this point through the scene camera: panning/zooming
- // would otherwise move the card away from the viewport center.
- const left=Math.round(viewportWidth/2);
- // Keep a clear 12px gap below the top toolbar (assumed 48px high).
- const top=48+12+75;
- opening=OBR.popover.open({
-  id:POPOVER_ID,
-  url:overlayUrl(),
-  width:540,
-  height:150,
-  anchorReference:"POSITION",
-  anchorPosition:{left,top},
-  anchorOrigin:{horizontal:"CENTER",vertical:"CENTER"},
-  transformOrigin:{horizontal:"CENTER",vertical:"CENTER"},
-  hidePaper:true,
-  disableClickAway:true
- }).catch(error=>{
-  popoverOpen=false;
-  popoverReady=false;
-  console.warn("Could not prepare Your Turn card",error);
- }).finally(()=>{opening=null;});
- await opening;
+
+ // Share one in-flight open operation. The promise must be published before
+ // the first await so concurrent startup/turn events cannot skip preparation.
+ if(popoverOpen&&popoverReady)return;
+ if(opening)return opening;
+
+ const task=(async()=>{
+  try{
+   // A previous iframe may be stale or still loading. Recreate it whenever
+   // it has not announced READY, rather than treating it as an open card.
+   if(popoverOpen){
+    try{await OBR.popover.close(POPOVER_ID);}catch{/* Previous popover is already gone. */}
+    popoverOpen=false;
+    popoverReady=false;
+   }
+
+   const viewportWidth=await OBR.viewport.getWidth();
+   const left=Math.round(viewportWidth/2);
+   // Keep a clear 12px gap below the top toolbar (assumed 48px high).
+   const top=48+12+75;
+   await OBR.popover.open({
+    id:POPOVER_ID,
+    url:overlayUrl(),
+    width:540,
+    height:150,
+    anchorReference:"POSITION",
+    anchorPosition:{left,top},
+    anchorOrigin:{horizontal:"CENTER",vertical:"CENTER"},
+    transformOrigin:{horizontal:"CENTER",vertical:"CENTER"},
+    hidePaper:true,
+    disableClickAway:true
+   });
+   // Mark open only after Owlbear accepts the request.
+   popoverOpen=true;
+  }catch(error){
+   popoverOpen=false;
+   popoverReady=false;
+   console.warn("Could not prepare Your Turn card",error);
+  }
+ })();
+ opening=task.finally(()=>{opening=null;});
+ return opening;
 }
 
 export async function openTurnOverlay(turn:ActiveTurn){
