@@ -563,6 +563,40 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     }
 
     await OBR.scene.local.addItems([thpText]);
+
+    // Measure the actual world bounds returned by Owlbear instead of assuming
+    // that a TEXT item's position is the visual center of its rendered box.
+    const [badgeBounds, textBounds] = await Promise.all([
+      OBR.scene.local.getItemBounds([thpBadgeId]),
+      OBR.scene.local.getItemBounds([thpTextId])
+    ]);
+    const textCorrection = {
+      x: badgeBounds.center.x - textBounds.center.x,
+      y: badgeBounds.center.y - textBounds.center.y
+    };
+    if (
+      Number.isFinite(textCorrection.x) &&
+      Number.isFinite(textCorrection.y) &&
+      (Math.abs(textCorrection.x) > 0.0001 || Math.abs(textCorrection.y) > 0.0001)
+    ) {
+      await OBR.scene.local.updateItems([thpText], drafts => {
+        const draft = drafts[0] as unknown as Text;
+        draft.position = {
+          x: draft.position.x + textCorrection.x,
+          y: draft.position.y + textCorrection.y
+        };
+      });
+    }
+    const correctedTextBounds = await OBR.scene.local.getItemBounds([thpTextId]);
+    console.info("Stage 4L measured THP text alignment", {
+      badgeCenter: badgeBounds.center,
+      textCenterBefore: textBounds.center,
+      textBoundsBefore: { width: textBounds.width, height: textBounds.height },
+      correctionApplied: textCorrection,
+      textCenterAfter: correctedTextBounds.center,
+      textBoundsAfter: { width: correctedTextBounds.width, height: correctedTextBounds.height }
+    });
+
     const added = await OBR.scene.local.getItems([baselineId, redId, fillId, hpTextId, thpBadgeId, thpTextId]);
     const blueConfirmed = added.find(item => item.id === baselineId);
     const redConfirmed = added.find(item => item.id === redId);
