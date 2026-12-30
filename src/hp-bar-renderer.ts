@@ -98,18 +98,27 @@ function makeRoundedBarParts(
 
 function makeHpLabel(
   id: string,
-  token: Item,
+  tokenCenter: { x: number; y: number },
   tokenWidth: number,
   tokenHeight: number,
+  tokenRotation: number,
+  tokenZIndex: number,
   stats: CombatStats
 ): Label {
   const labelWidth = tokenWidth * 0.78;
   const labelHeight = tokenHeight * 0.16;
-  const localY = tokenHeight / 2 - labelHeight / 2 - tokenHeight * 0.035;
-  const radians = token.rotation * Math.PI / 180;
+  // Use the rotated Token's axis-aligned bottom edge, not a Token-local offset.
+  // This keeps the Label horizontally aligned and directly below the Token
+  // at every rotation angle.
+  const radians = tokenRotation * Math.PI / 180;
+  const rotatedHalfHeight = (
+    Math.abs(Math.sin(radians)) * tokenWidth +
+    Math.abs(Math.cos(radians)) * tokenHeight
+  ) / 2;
+  const gap = tokenHeight * 0.035;
   const position = {
-    x: token.position.x - localY * Math.sin(radians),
-    y: token.position.y + localY * Math.cos(radians)
+    x: tokenCenter.x,
+    y: tokenCenter.y + rotatedHalfHeight + gap + labelHeight / 2
   };
   const hpPercent = Math.max(0, Math.min(100, (stats.hp!.current / stats.hp!.maximum) * 100));
   const segmentCount = 12;
@@ -121,10 +130,16 @@ function makeHpLabel(
     .id(id)
     .name("Combat HP Label")
     .position(position)
-    .attachedTo(token.id)
-    // Geometry is recalculated from the Token's current scale on every scene update.
-    // Disable native SCALE inheritance to prevent applying the same scale twice.
-    .disableAttachmentBehavior(["ROTATION", "SCALE"])
+    .rotation(0)
+    .layer("POINTER")
+    .zIndex(tokenZIndex + 30)
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    // Deliberately world-space and unattached: the renderer calculates the
+    // scaled dimensions and the below-Token position on every Token change.
+    // This prevents inherited rotation and double-applied Token scaling.
     .plainText(labelText)
     .width(labelWidth)
     .height(labelHeight)
@@ -358,6 +373,14 @@ async function renderHpBars(): Promise<void> {
       x: tokenCenter.x + offsetX,
       y: tokenCenter.y + offsetY
     });
+    // Bottom edge of the rotated Token's axis-aligned bounds. The HP display
+    // itself remains horizontal; rotation is used only to find the lower edge.
+    const rotationRadians = token.rotation * Math.PI / 180;
+    const rotatedHalfHeight = (
+      Math.abs(Math.sin(rotationRadians)) * tokenWidth +
+      Math.abs(Math.cos(rotationRadians)) * tokenHeight
+    ) / 2;
+    const belowTokenGap = tokenHeight * 0.035;
 
     const hpPercent = validPercentages.get(tokenId);
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
@@ -379,23 +402,22 @@ async function renderHpBars(): Promise<void> {
     const rightInset = tokenWidth * 0.045;
 
     if (role === "GM" && exactStats?.hp) {
-      // GM uses the exact single-Label layout proven in HP Label Stage 4.
-      // Use current scaled Token dimensions. Label SCALE inheritance is disabled,
-      // so resizing the Token recalculates the Label dimensions exactly once.
+      // GM uses the approved single-Label HP format.
+      // The Label is unattached, so current scaled Token dimensions are applied once.
       const labelId = displayId(tokenId, "hp-label");
-      schedule(makeHpLabel(labelId, token, tokenWidth, tokenHeight, exactStats), true);
+      schedule(makeHpLabel(
+        labelId, tokenCenter, tokenWidth, tokenHeight, token.rotation, token.zIndex, exactStats
+      ), true);
     } else if (role !== "GM" && hasHp) {
       // Players receive only the red HP bar; exact HP values remain GM-only.
       const trackId = displayId(tokenId, "hp-track");
-      // Center the HP track horizontally on the actual measured Token bounds.
-      // Preserve its original vertical offset near the Token's lower edge.
-      // Keep all dimensions unchanged.
+      // Center the player HP track horizontally and place it below the
+      // rotated Token bounds, using the same scale-aware geometry as the GM Label.
       const trackPosition = {
-        // Shape.position currently aligns with the HP track's left edge.
-        // Shift left by half the track width so its visual center matches
-        // the Token center. Keep the original Y coordinate and dimensions.
+        // Shape.position is the top-left anchor. Place the bar fully below
+        // the rotated Token bounds, centered horizontally on the Token.
         x: tokenCenter.x - barWidth / 2,
-        y: tokenCenter.y + barLocalY
+        y: tokenCenter.y + rotatedHalfHeight + belowTokenGap
       };
       for (const part of makeRoundedBarParts(
         trackId, token, trackPosition.x, trackPosition.y,
