@@ -695,8 +695,7 @@ export async function showHpLabelStage4Prototype(token: Item): Promise<boolean> 
   const filledSegments = Math.round((hpPercent / 100) * segmentCount);
   const hpBar = "▰".repeat(filledSegments) + "▱".repeat(segmentCount - filledSegments);
   const hpValue = `${stats.hp.current} / ${stats.hp.maximum}`;
-  const tempValue = stats.hp.temporary > 0 ? `  +${stats.hp.temporary} THP` : "";
-  const labelText = `${hpValue}${tempValue}\n${hpBar}  ${Math.round(hpPercent)}%`;
+  const labelText = `${hpValue}\n${hpBar}`;
 
   const id = PREFIX + "label-stage4-" + token.id;
   try {
