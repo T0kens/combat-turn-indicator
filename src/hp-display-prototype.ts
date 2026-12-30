@@ -306,24 +306,28 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     return;
   }
 
-  const bounds = await OBR.scene.items.getItemBounds([token.id]);
+  const [bounds, viewportScale] = await Promise.all([
+    OBR.scene.items.getItemBounds([token.id]),
+    OBR.viewport.getScale()
+  ]);
   if (
     !Number.isFinite(bounds.width) || bounds.width <= 0 ||
     !Number.isFinite(bounds.height) || bounds.height <= 0 ||
-    !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y)
+    !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y) ||
+    !Number.isFinite(viewportScale) || viewportScale <= 0
   ) {
-    OBR.notification.show("Stage 4H stopped: invalid Token geometry.", "WARNING");
+    OBR.notification.show("Stage 4I stopped: invalid Token geometry.", "WARNING");
     return;
   }
 
   await removeDiagnosticsForToken(token.id);
 
-  // Add three shapes sequentially using the exact Stage 3 attachment configuration.
-  // The blue reference stays centered; the track and 50% fill sit near the lower edge.
-  const baselineId = PREFIX + "stage4h-blue-reference-" + token.id;
+  // Add three shapes and one label sequentially using the proven attachment configuration.
+  // The blue reference stays centered; HP track, fill, and value sit near the lower edge.
+  const baselineId = PREFIX + "stage4i-blue-reference-" + token.id;
   const baseline: Shape = buildShape()
     .id(baselineId)
-    .name("HP Layout Stage 4H Blue Reference")
+    .name("HP Layout Stage 4I Blue Reference")
     .position({ x: token.position.x, y: token.position.y })
     .rotation(0)
     .attachedTo(token.id)
@@ -347,10 +351,10 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
   const trackWidth = bounds.width * 0.8;
   const trackHeight = bounds.height * 0.1;
   const barY = bounds.max.y - bounds.height * 0.035 - trackHeight / 2;
-  const redId = PREFIX + "stage4h-red-hp-track-" + token.id;
+  const redId = PREFIX + "stage4i-red-hp-track-" + token.id;
   const red: Shape = buildShape()
     .id(redId)
-    .name("HP Layout Stage 4H Red HP Track")
+    .name("HP Layout Stage 4I Red HP Track")
     .position({ x: bounds.center.x, y: barY })
     .rotation(0)
     .attachedTo(token.id)
@@ -372,10 +376,10 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
 
   // 50% HP fill, anchored to the track's left edge.
   const fillWidth = trackWidth * 0.5;
-  const fillId = PREFIX + "stage4h-red-hp-fill-" + token.id;
+  const fillId = PREFIX + "stage4i-red-hp-fill-" + token.id;
   const fill: Shape = buildShape()
     .id(fillId)
-    .name("HP Layout Stage 4H Red HP Fill")
+    .name("HP Layout Stage 4I Red HP Fill")
     .position({
       x: bounds.center.x - trackWidth / 2 + fillWidth / 2,
       y: barY
@@ -398,13 +402,47 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .strokeWidth(0)
     .build();
 
+  const hpTextId = PREFIX + "stage4i-hp-value-" + token.id;
+  const screenWidth = Math.max(1, trackWidth * viewportScale);
+  const screenHeight = Math.max(1, trackHeight * viewportScale);
+  const hpText: Label = buildLabel()
+    .id(hpTextId)
+    .name("HP Layout Stage 4I HP Value")
+    .position({ x: bounds.center.x, y: barY })
+    .attachedTo(token.id)
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .disableAttachmentBehavior(["ROTATION"])
+    .zIndex(token.zIndex + 1003)
+    .plainText("37 / 52")
+    .width(screenWidth)
+    .height(screenHeight)
+    .padding(0)
+    .fontFamily("Roboto")
+    .fontSize(Math.max(1, trackHeight * 0.48 * viewportScale))
+    .fontWeight(850)
+    .textAlign("CENTER")
+    .textAlignVertical("MIDDLE")
+    .lineHeight(1)
+    .fillColor("#ffffff")
+    .fillOpacity(1)
+    .strokeOpacity(0)
+    .strokeWidth(0)
+    .backgroundColor("#000000")
+    .backgroundOpacity(0)
+    .cornerRadius(999)
+    .build();
+
   try {
     await OBR.scene.local.addItems([baseline]);
     const baselineAdded = await OBR.scene.local.getItems([baselineId]);
     const baselineConfirmed = baselineAdded.find(item => item.id === baselineId);
     if (!baselineConfirmed) {
-      OBR.notification.show("Stage 4H failed: blue reference missing after first add.", "WARNING");
-      console.error("Stage 4H blue reference missing", { baselineId, tokenId: token.id, bounds });
+      OBR.notification.show("Stage 4I failed: blue reference missing after first add.", "WARNING");
+      console.error("Stage 4I blue reference missing", { baselineId, tokenId: token.id, bounds });
       return;
     }
 
@@ -413,16 +451,26 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     const trackAdded = await OBR.scene.local.getItems([redId]);
     const trackConfirmed = trackAdded.find(item => item.id === redId);
     if (!trackConfirmed) {
-      OBR.notification.show("Stage 4H failed: HP track missing after second add.", "WARNING");
-      console.error("Stage 4H HP track missing", { redId, tokenId: token.id, bounds });
+      OBR.notification.show("Stage 4I failed: HP track missing after second add.", "WARNING");
+      console.error("Stage 4I HP track missing", { redId, tokenId: token.id, bounds });
       return;
     }
 
     await OBR.scene.local.addItems([fill]);
-    const added = await OBR.scene.local.getItems([baselineId, redId, fillId]);
+    const fillAdded = await OBR.scene.local.getItems([fillId]);
+    const fillConfirmedAfterAdd = fillAdded.find(item => item.id === fillId);
+    if (!fillConfirmedAfterAdd) {
+      OBR.notification.show("Stage 4I failed: HP fill missing after third add.", "WARNING");
+      console.error("Stage 4I HP fill missing", { fillId, tokenId: token.id, bounds });
+      return;
+    }
+
+    await OBR.scene.local.addItems([hpText]);
+    const added = await OBR.scene.local.getItems([baselineId, redId, fillId, hpTextId]);
     const blueConfirmed = added.find(item => item.id === baselineId);
     const redConfirmed = added.find(item => item.id === redId);
     const fillConfirmed = added.find(item => item.id === fillId);
+    const textConfirmed = added.find(item => item.id === hpTextId);
 
     const describe = (item: Item | undefined) => item ? ({
       id: item.id,
@@ -436,25 +484,28 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
       disableAttachmentBehavior: item.disableAttachmentBehavior ?? []
     }) : null;
 
-    const allExist = Boolean(blueConfirmed && redConfirmed && fillConfirmed);
-    console.info("Stage 4H HP fill diagnostic", {
+    const allExist = Boolean(blueConfirmed && redConfirmed && fillConfirmed && textConfirmed);
+    console.info("Stage 4I HP text diagnostic", {
       tokenId: token.id,
       bounds,
+      viewportScale,
       blue: describe(blueConfirmed),
       track: describe(redConfirmed),
       fill: describe(fillConfirmed),
+      text: describe(textConfirmed),
       fillPercent: 50,
+      textValue: "37 / 52",
       allExist
     });
 
     OBR.notification.show(
       allExist
-        ? "Stage 4H added: blue reference + HP track + 50% red fill. Check the Token."
-        : "Stage 4H warning: blue " + (blueConfirmed ? "found" : "missing") + ", track " + (redConfirmed ? "found" : "missing") + ", fill " + (fillConfirmed ? "found" : "missing") + ". Check the extension console.",
+        ? "Stage 4I added: HP track + 50% fill + centered 37 / 52 text. Check the Token."
+        : "Stage 4I warning: blue " + (blueConfirmed ? "found" : "missing") + ", track " + (redConfirmed ? "found" : "missing") + ", fill " + (fillConfirmed ? "found" : "missing") + ", text " + (textConfirmed ? "found" : "missing") + ". Check the extension console.",
       allExist ? "INFO" : "WARNING"
     );
   } catch (error) {
-    console.error("Stage 4H HP fill diagnostic failed", error);
-    OBR.notification.show("Stage 4H failed while adding the three layers. Check the extension console.", "WARNING");
+    console.error("Stage 4I HP text diagnostic failed", error);
+    OBR.notification.show("Stage 4I failed while adding the four layers. Check the extension console.", "WARNING");
   }
 }
