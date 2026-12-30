@@ -528,8 +528,19 @@ export async function showHpLabelStage3Prototype(token: Item): Promise<void> {
   }
 
   const id = PREFIX + "label-stage3-" + token.id;
-  const labelWidth = geometry.width * 0.78;
-  const labelHeight = geometry.height * 0.075;
+  // Label is rendered in screen-space, so viewport zoom does not resize it.
+  // Keep its dimensions in the Token's unscaled local size; native attachment
+  // SCALE then applies the Token scale exactly once (including later resizing).
+  const tokenScaleX = Math.abs(token.scale.x);
+  const tokenScaleY = Math.abs(token.scale.y);
+  if (tokenScaleX <= 0 || tokenScaleY <= 0) {
+    OBR.notification.show("Label Stage 3 failed: Token scale must be non-zero.", "WARNING");
+    return;
+  }
+  const baseTokenWidth = geometry.width / tokenScaleX;
+  const baseTokenHeight = geometry.height / tokenScaleY;
+  const labelWidth = baseTokenWidth * 0.78;
+  const labelHeight = baseTokenHeight * 0.075;
   try {
     const previous = await OBR.scene.local.getItems([id]);
     if (previous.some(item => item.id === id)) {
@@ -570,11 +581,16 @@ export async function showHpLabelStage3Prototype(token: Item): Promise<void> {
       Math.abs(verified.text.width - labelWidth) < 0.01 &&
       Math.abs(verified.text.height - labelHeight) < 0.01;
     const attachmentVerified = verified.attachedTo === token.id;
-    console.info("HP Label Stage 3 Token-relative Label confirmed", {
+    const disabledBehaviors = verified.disableAttachmentBehavior ?? [];
+    const scaleInheritanceEnabled = !disabledBehaviors.includes("SCALE");
+    console.info("HP Label Stage 3 Token-scale / viewport-zoom diagnostic confirmed", {
       id: verified.id,
       type: verified.type,
       layer: verified.layer,
       position: verified.position,
+      tokenScaleAtCreation: token.scale,
+      baseTokenWidth,
+      baseTokenHeight,
       requestedWidth: labelWidth,
       requestedHeight: labelHeight,
       actualWidth: verified.text.width,
@@ -583,18 +599,20 @@ export async function showHpLabelStage3Prototype(token: Item): Promise<void> {
       requestedAttachedTo: token.id,
       actualAttachedTo: verified.attachedTo,
       attachmentVerified,
-      disableAttachmentBehavior: verified.disableAttachmentBehavior ?? [],
+      disableAttachmentBehavior: disabledBehaviors,
+      scaleInheritanceEnabled,
       style: verified.style,
       viewScaleLimits: {
         minViewScale: verified.style.minViewScale,
         maxViewScale: verified.style.maxViewScale
       }
     });
+    const setupVerified = dimensionsMatch && attachmentVerified && scaleInheritanceEnabled;
     OBR.notification.show(
-      dimensionsMatch && attachmentVerified
-        ? "Label Stage 3 added: Token-sized and attached to Token scale. Test zoom and Token resizing."
-        : "Label Stage 3 warning: dimensions or Token attachment did not match. Check the extension console.",
-      dimensionsMatch && attachmentVerified ? "SUCCESS" : "WARNING"
+      setupVerified
+        ? "Label Stage 3 added: viewport zoom-independent; Token SCALE inheritance enabled. Test both behaviors in the scene."
+        : "Label Stage 3 warning: dimensions, attachment, or SCALE inheritance did not match. Check the extension console.",
+      setupVerified ? "SUCCESS" : "WARNING"
     );
   } catch (error) {
     console.error("HP Label Stage 3 failed while adding Token-relative Label", {
