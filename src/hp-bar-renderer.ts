@@ -276,11 +276,9 @@ async function renderHpBars(): Promise<void> {
 
     if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
-      // Use the actual measured Token bounds center as the shared anchor for
-      // the HP track, fill, and value text. Keep the existing Y offset and all
-      // dimensions unchanged; only replace the horizontal center reference.
-      const hpBarCenterX = tokenCenter.x;
-      const trackPosition = { x: hpBarCenterX, y: tokenCenter.y + barLocalY };
+      // Center the complete HP track on the actual measured Token bounds
+      // center in both axes. Keep all dimensions unchanged.
+      const trackPosition = { x: tokenCenter.x, y: tokenCenter.y };
       schedule(makeShape(
         trackId, token, trackPosition.x, trackPosition.y,
         barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
