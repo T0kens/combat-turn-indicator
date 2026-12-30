@@ -1,5 +1,5 @@
 import OBR, { buildShape } from "@owlbear-rodeo/sdk";
-import type { Item, Shape, Text } from "@owlbear-rodeo/sdk";
+import type { Image, Item, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -44,6 +44,7 @@ function makeShape(
     .name("Combat Stat Shape")
     .position({ x, y })
     .attachedTo(token.id)
+    .disableAttachmentBehavior(["ROTATION", "SCALE"])
     .layer("ATTACHMENT")
     .locked(true)
     .visible(true)
@@ -91,7 +92,7 @@ function makeText(
     attachedTo: token.id,
     disableHit: true,
     disableAutoZIndex: true,
-    disableAttachmentBehavior: ["ROTATION"],
+    disableAttachmentBehavior: ["ROTATION", "SCALE"],
     text: {
       plainText: value,
       richText: [{ type: "paragraph", children: [{ text: value }] }],
@@ -199,6 +200,7 @@ async function renderHpBars(): Promise<void> {
 
   const tokens = await OBR.scene.items.getItems(tokenIds);
   const tokenById = new Map(tokens.map(token => [token.id, token]));
+  const sceneDpi = await OBR.scene.grid.getDpi();
   const wanted = new Set<string>();
   const additions: Item[] = [];
   const updates: Array<{ old: Item; next: Item }> = [];
@@ -221,13 +223,30 @@ async function renderHpBars(): Promise<void> {
     const token = tokenById.get(tokenId);
     if (!token || token.layer === "ATTACHMENT") continue;
 
-    const bounds = await OBR.scene.items.getItemBounds([tokenId]);
-    // Use the exact world-bounds geometry from the tested Token-Scaled Stats prototype.
-    // Attached shapes/text inherit token transforms, so do not apply a second scale/rotation here.
-    const tokenWidth = bounds.width;
-    const tokenHeight = bounds.height;
+    // Recover the unrotated image dimensions, as verified by the Stage 4 prototype.
+    // getItemBounds() is an axis-aligned box and becomes misleading at rotated angles.
+    if (token.type !== "IMAGE") continue;
+    const image = token as Image;
+    if (
+      !Number.isFinite(image.image.width) || image.image.width <= 0 ||
+      !Number.isFinite(image.image.height) || image.image.height <= 0 ||
+      !Number.isFinite(image.grid.dpi) || image.grid.dpi <= 0 ||
+      !Number.isFinite(sceneDpi) || sceneDpi <= 0 ||
+      !Number.isFinite(token.scale.x) || !Number.isFinite(token.scale.y)
+    ) continue;
+
+    const tokenWidth = image.image.width / image.grid.dpi * sceneDpi * Math.abs(token.scale.x);
+    const tokenHeight = image.image.height / image.grid.dpi * sceneDpi * Math.abs(token.scale.y);
     const minDimension = Math.min(tokenWidth, tokenHeight);
-    if (tokenWidth <= 0 || tokenHeight <= 0 || minDimension <= 0) continue;
+    if (!Number.isFinite(tokenWidth) || !Number.isFinite(tokenHeight) ||
+        tokenWidth <= 0 || tokenHeight <= 0 || minDimension <= 0) continue;
+
+    const rotation = token.rotation * Math.PI / 180;
+    const tokenCenter = token.position;
+    const localToWorld = (localX: number, localY: number) => ({
+      x: tokenCenter.x + localX * Math.cos(rotation) - localY * Math.sin(rotation),
+      y: tokenCenter.y + localX * Math.sin(rotation) + localY * Math.cos(rotation)
+    });
 
     const hpPercent = validPercentages.get(tokenId);
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
@@ -241,14 +260,13 @@ async function renderHpBars(): Promise<void> {
     const barHeight = tokenHeight * 0.075;
     const barBottomInset = tokenHeight * 0.035;
     const badgeSize = minDimension * 0.2;
-    const tokenCenter = bounds.center;
-    const barY = bounds.max.y - barBottomInset - barHeight / 2;
+    const barLocalY = tokenHeight / 2 - barBottomInset - barHeight / 2;
     const badgeGap = badgeSize * 0.175;
     const rightInset = tokenWidth * 0.045;
 
     if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
-      const trackPosition = { x: tokenCenter.x, y: barY };
+      const trackPosition = localToWorld(0, barLocalY);
       schedule(makeShape(
         trackId, token, trackPosition.x, trackPosition.y,
         barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
@@ -258,10 +276,7 @@ async function renderHpBars(): Promise<void> {
       const fillWidth = barWidth * percent / 100;
       const fillId = displayId(tokenId, "hp-fill");
       if (fillWidth > 0.001) {
-        const fillPosition = {
-          x: tokenCenter.x - barWidth / 2 + fillWidth / 2,
-          y: barY
-        };
+        const fillPosition = localToWorld(-barWidth / 2 + fillWidth / 2, barLocalY);
         schedule(makeShape(
           fillId, token, fillPosition.x, fillPosition.y,
           fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
@@ -286,14 +301,14 @@ async function renderHpBars(): Promise<void> {
 
     if (indicators.length) {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;
-      const firstCenterX = tokenCenter.x + tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
-      const badgeY = hasHp
-        ? barY - barHeight / 2 - badgeSize / 2
-        : tokenCenter.y + tokenHeight / 2 - minDimension * 0.045 - badgeSize / 2;
+      const firstCenterX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
+      const badgeLocalY = hasHp
+        ? barLocalY - barHeight / 2 - badgeSize / 2
+        : tokenHeight / 2 - minDimension * 0.045 - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {
-        const centerX = firstCenterX + index * (badgeSize + badgeGap);
-        const position = { x: centerX, y: badgeY };
+        const localX = firstCenterX + index * (badgeSize + badgeGap);
+        const position = localToWorld(localX, badgeLocalY);
         const circleId = displayId(tokenId, indicator.key);
         const textId = displayId(tokenId, `${indicator.key}-value`);
         schedule(makeShape(
