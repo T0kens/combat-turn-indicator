@@ -5,9 +5,9 @@ import { activateTurn, endTurn } from "./turn-state";
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
 
 // Owlbear can retain a context-menu page after its menu registration is
-// refreshed. A versioned URL forces the updated production modal to load.
+// refreshed. A versioned URL forces the updated production dropdown to load.
 const combatStatsUrl = new URL(assetUrl("combat-stats.html"));
-combatStatsUrl.searchParams.set("v", "0.9.45");
+combatStatsUrl.searchParams.set("v", "0.9.46");
 
 async function createContextMenu(
   menu: Parameters<typeof OBR.contextMenu.create>[0]
@@ -111,14 +111,11 @@ export async function registerContextMenu(): Promise<void> {
       label: "Manage Combat Stats",
       filter: { min: 1, max: 1 }
     }],
-    async onClick(context) {
-      if (context.items.length !== 1) return;
-      await OBR.modal.open({
-        id: `${CONTEXT_MENU_ID}/manage-combat-stats-window`,
-        url: `${combatStatsUrl.toString()}&itemId=${encodeURIComponent(context.items[0].id)}`,
-        width: 560,
-        height: 680
-      });
+    embed: {
+      // Render directly below the context-menu entry instead of opening a modal.
+      // The embed uses the current token selection from the Owlbear SDK.
+      url: combatStatsUrl.toString(),
+      height: 560
     }
   });
 }

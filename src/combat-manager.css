@@ -97,3 +97,43 @@ input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px 
   .settings-options { gap: 10px; }
   .visibility { font-size: 10px; }
 }
+
+/* Context-menu dropdown: stay readable inside Owlbear's narrower embedded panel. */
+@media (max-width: 380px) {
+  body { padding: 4px; }
+  .app { border-radius: 11px; }
+  .window-header { min-height: 54px; gap: 6px; padding: 8px 9px; }
+  .title-group { gap: 7px; }
+  .title-icon { font-size: 21px; }
+  h1 { font-size: 15px; }
+  #token-name { max-width: 165px; font-size: 9px; }
+  .header-meta { gap: 2px; }
+  .status { max-width: 85px; font-size: 8px; }
+  .stats { gap: 6px !important; padding: 8px 8px 0; }
+  .stat { min-height: 70px; gap: 6px; padding: 8px; }
+  .stat.hp { min-height: 104px; }
+  .card-heading { gap: 7px; }
+  .card-icon { font-size: 17px; }
+  .stat-label { font-size: 14px; }
+  .hp-values { gap: 6px; }
+  .field-group { gap: 4px; font-size: 9px; }
+  .hp-divider { height: 38px; }
+  input[type=number], .adjustment input { height: 34px; padding-inline: 7px; font-size: 16px; }
+  .thp input, .ac input { height: 33px; }
+  .utility-row { gap: 6px; padding: 7px 8px 0; }
+  .adjustment { gap: 6px; padding: 8px; }
+  .adjustment-title { gap: 5px; font-size: 10px; }
+  .adjustment-title .card-icon { font-size: 15px; }
+  .adjustment-controls { gap: 4px; }
+  .adjustment input { font-size: 13px; }
+  .adjustment button { height: 34px; gap: 3px; padding-inline: 7px; font-size: 13px; }
+  .adjustment button span { font-size: 10px; }
+  .unit-input > span { padding-inline: 7px; font-size: 12px; }
+  .settings { margin: 10px 8px 0; padding: 8px 2px 9px; }
+  .settings summary { gap: 6px; font-size: 13px; }
+  .settings-options { gap: 8px 12px; padding-top: 8px; }
+  .visibility { gap: 5px; font-size: 10px; }
+  .visibility input { width: 14px; height: 14px; }
+  .window-footer { min-height: 36px; gap: 7px; padding: 7px 10px; font-size: 10px; }
+  .save-icon { width: 17px; height: 17px; font-size: 10px; }
+}
