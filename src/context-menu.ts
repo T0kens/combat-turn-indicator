@@ -4,6 +4,11 @@ import { activateTurn, endTurn } from "./turn-state";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
 
+// Owlbear can retain an embedded context-menu page after its menu registration
+// is refreshed. A versioned URL forces the updated production UI to load.
+const combatStatsUrl = new URL(assetUrl("combat-stats.html"));
+combatStatsUrl.searchParams.set("v", "0.9.32");
+
 async function createContextMenu(
   menu: Parameters<typeof OBR.contextMenu.create>[0]
 ): Promise<void> {
@@ -107,7 +112,7 @@ export async function registerContextMenu(): Promise<void> {
       filter: { min: 1, max: 1, roles: ["GM"] }
     }],
     embed: {
-      url: assetUrl("combat-stats.html"),
+      url: combatStatsUrl.toString(),
       height: 150
     }
   });
