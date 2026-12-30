@@ -16,15 +16,15 @@ html, body {
   color: var(--text);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-body { padding: 3px; }
+body { padding: 2px; }
 .app { width: 100%; max-width: 360px; margin: 0 auto; }
 header {
   display: flex;
-  min-height: 15px;
+  min-height: 14px;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 4px;
+  gap: 5px;
+  margin-bottom: 3px;
 }
 #token-name {
   min-width: 0;
@@ -59,7 +59,7 @@ header {
   width: 100% !important;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
   grid-auto-flow: row !important;
-  gap: 4px !important;
+  gap: 3px !important;
   align-items: stretch !important;
 }
 #combat-stat-grid > * {
@@ -70,17 +70,17 @@ header {
 .stat {
   display: flex;
   min-width: 0;
-  min-height: 30px;
+  min-height: 27px;
   align-items: center;
-  gap: 5px;
-  padding: 3px 5px;
+  gap: 4px;
+  padding: 2px 5px;
   border: 1px solid #3a4d5f;
   border-radius: 7px;
   background: var(--panel);
 }
 #combat-stat-grid > .stat.hp {
   grid-column: 1 / -1 !important;
-  min-height: 32px;
+  min-height: 29px;
   border-color: #75434a;
   background: linear-gradient(100deg, #38252d 0%, #242832 100%);
   box-shadow: inset 2px 0 0 #bd5962;
@@ -117,7 +117,7 @@ input[type=number], .adjustment input {
   display: block;
   width: 100%;
   min-width: 0;
-  height: 23px;
+  height: 22px;
   padding: 0 4px;
   border: 1px solid #526579;
   border-radius: 5px;
@@ -143,16 +143,16 @@ input:focus-visible, button:focus-visible {
 .utility-row {
   display: grid;
   grid-template-columns: minmax(0, .72fr) minmax(0, 1.8fr);
-  gap: 4px;
-  margin-top: 4px;
+  gap: 3px;
+  margin-top: 3px;
 }
 .utility-row > * { min-width: 0; }
 .adjustment {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 4px;
-  padding: 3px 5px;
+  gap: 3px;
+  padding: 2px 4px;
   border: 1px solid #65434a;
   border-radius: 7px;
   background: linear-gradient(100deg, #30242b, #222a35);
@@ -165,10 +165,10 @@ input:focus-visible, button:focus-visible {
   font-weight: 750;
   white-space: nowrap;
 }
-.adjustment input { flex: 1 1 0; height: 23px; border-color: #80545d; font-size: 10px; }
+.adjustment input { flex: 1 1 0; height: 22px; border-color: #80545d; font-size: 10px; }
 .adjustment button {
   flex: 0 0 auto;
-  height: 23px;
+  height: 22px;
   padding: 0 8px;
   border: 1px solid #607b91;
   border-radius: 5px;
@@ -187,13 +187,13 @@ input:focus-visible, button:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 3px;
-  padding: 2px 1px 0;
+  margin-top: 2px;
+  padding: 1px 1px 0;
 }
 .visibility {
   display: flex;
   min-width: 0;
-  min-height: 16px;
+  min-height: 15px;
   align-items: center;
   gap: 4px;
   color: #b1c0cd;
