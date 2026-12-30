@@ -25,29 +25,34 @@
         <span class="stat-label">THP</span>
         <input id="hp-temporary" type="number" min="0" step="any" placeholder="—">
       </label>
-      <label class="stat height" for="height">
-        <span class="stat-label">Height (ft)</span>
-        <input id="height" type="number" min="0.01" step="any" placeholder="—">
-      </label>
       <label class="stat ac" for="ac">
         <span class="stat-label">AC</span>
         <input id="ac" type="number" min="0" step="any" placeholder="—">
       </label>
     </section>
 
-    <section class="adjustment" aria-label="Damage and healing">
-      <label for="hp-adjustment">Damage / Heal</label>
-      <input id="hp-adjustment" type="text" inputmode="decimal" placeholder="-12 / +12" aria-label="Damage or healing amount">
-      <button id="apply-adjustment" type="button">Apply</button>
+    <section class="utility-row" aria-label="Height and damage or healing">
+      <label class="stat height" for="height">
+        <span class="stat-label">Height</span>
+        <input id="height" type="number" min="0.01" step="any" placeholder="ft">
+      </label>
+      <div class="adjustment">
+        <label for="hp-adjustment">Damage / Heal</label>
+        <input id="hp-adjustment" type="text" inputmode="decimal" placeholder="-12 / +12" aria-label="Damage or healing amount">
+        <button id="apply-adjustment" type="button">Apply</button>
+      </div>
     </section>
-    <label class="visibility">
-      <span>Show HP bar to players</span>
-      <input id="show-hp-bar" type="checkbox" checked aria-label="Show HP bar to players">
-    </label>
-    <label class="visibility">
-      <span>Allow players to edit HP / THP / AC / Height</span>
-      <input id="allow-player-edit" type="checkbox" checked aria-label="Allow players to edit HP, THP, AC and height">
-    </label>
+
+    <section class="settings" aria-label="Combat stat settings">
+      <label class="visibility">
+        <span>Show HP Bar</span>
+        <input id="show-hp-bar" type="checkbox" checked aria-label="Show HP bar to players">
+      </label>
+      <label class="visibility">
+        <span>Allow Player Editing</span>
+        <input id="allow-player-edit" type="checkbox" checked aria-label="Allow players to edit HP, THP, AC and height">
+      </label>
+    </section>
   </main>
   <script type="module" src="/src/combat-stats-manager.ts"></script>
 </body>
