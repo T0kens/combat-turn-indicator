@@ -10,6 +10,16 @@ import {setPlayerHpBarSetting} from "./combat-runtime";
 let offMeta:(()=>void)|undefined;
 let offItems:(()=>void)|undefined;
 let activeTurn:ActiveTurn|null=null;
+let hpSyncFrame=0;
+
+// Coalesce high-frequency Token drag/resize events to one stat render per frame.
+function requestHpSyncOnNextFrame(){
+ if(hpSyncFrame)return;
+ hpSyncFrame=window.requestAnimationFrame(()=>{
+  hpSyncFrame=0;
+  void syncPlayerHpBars();
+ });
+}
 
 async function syncOverlay(meta?:Record<string,unknown>){
  const m=meta??await OBR.scene.getMetadata();
@@ -67,7 +77,7 @@ async function sceneReady(ready:boolean){
  offItems=OBR.scene.items.onChange(items=>{
   void clearTurnIfTokenWasDeleted(items);
   if(activeTurn&&items.some(item=>item.id===activeTurn?.tokenId))void syncOverlay();
-  void syncPlayerHpBars();
+  requestHpSyncOnNextFrame();
  });
 }
 

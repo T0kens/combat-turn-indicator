@@ -301,25 +301,31 @@ async function renderHpBars(): Promise<void> {
   const replacements = new Set<string>();
   const badgeTextAlignments: Array<{ shapeId: string; textId: string }> = [];
 
-  const schedule = (next: Item, replaceWhenChanged = false) => {
+  const schedule = (next: Item, replaceWhenChanged = false): boolean => {
     wanted.add(next.id);
     const oldItem = existing.get(next.id);
     if (!oldItem) {
       additions.push(next);
-    } else if (oldItem.type !== next.type) {
+      return next.type === "TEXT";
+    }
+    if (oldItem.type !== next.type) {
       replacements.add(next.id);
       additions.push(next);
-    } else if (needsUpdate(oldItem, next)) {
-      if (replaceWhenChanged) {
-        // Recreate HP overlays when their geometry changes instead of relying
-        // on an in-place position update. This forces Owlbear to rebuild them
-        // from the newly calculated coordinates.
-        replacements.add(next.id);
-        additions.push(next);
-      } else {
-        updates.push({ old: oldItem, next });
-      }
+      return next.type === "TEXT";
     }
+    if (!needsUpdate(oldItem, next)) return false;
+
+    if (replaceWhenChanged) {
+      replacements.add(next.id);
+      additions.push(next);
+    } else {
+      updates.push({ old: oldItem, next });
+    }
+
+    // Text centering correction is only needed when its typography or
+    // dimensions change. Position-only updates preserve the same correction.
+    return next.type === "TEXT" && oldItem.type === "TEXT" &&
+      JSON.stringify((oldItem as Text).text) !== JSON.stringify((next as Text).text);
   };
 
   for (const tokenId of tokenIds) {
@@ -420,14 +426,14 @@ async function renderHpBars(): Promise<void> {
           badgeSize, badgeSize, indicator.color, OPACITY.indicator,
           32, "CIRCLE"
         ));
-        schedule(makeText(
+        const needsTextAlignment = schedule(makeText(
           textId, token, position.x, position.y,
           badgeSize, badgeSize, badgeSize * 0.48,
           indicator.value, 33
         ));
-        // TEXT position is not necessarily its rendered visual center, so
-        // measure it against the corresponding circle before finalizing alignment.
-        badgeTextAlignments.push({ shapeId: circleId, textId });
+        // Only measure centering when text dimensions/style/value changed.
+        // During drag, position-only updates reuse the existing correction.
+        if (needsTextAlignment) badgeTextAlignments.push({ shapeId: circleId, textId });
       });
     }
   }
@@ -445,7 +451,7 @@ async function renderHpBars(): Promise<void> {
       drafts.forEach((draft, index) => {
         Object.assign(draft as unknown as Item, nextItems[index]);
       });
-    });
+    }, true);
   }
   if (additions.length) await OBR.scene.local.addItems(additions);
 
