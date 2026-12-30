@@ -206,6 +206,7 @@ async function renderHpBars(): Promise<void> {
   const additions: Item[] = [];
   const updates: Array<{ old: Item; next: Item }> = [];
   const replacements = new Set<string>();
+  const badgeTextAlignments: Array<{ shapeId: string; textId: string }> = [];
 
   const schedule = (next: Item) => {
     wanted.add(next.id);
@@ -245,7 +246,11 @@ async function renderHpBars(): Promise<void> {
     // World-space overlay geometry: no Attachment and no Token rotation.
     // Offsets are already scaled by tokenWidth/tokenHeight below, so this
     // function only translates the 0-degree reference offsets by Token position.
-    const tokenCenter = token.position;
+    // Use Owlbear's measured Token bounds center as the shared world-space anchor.
+    // The AABB dimensions are deliberately NOT used for overlay sizing because
+    // they change with rotation; only its center is used here.
+    const tokenBounds = await OBR.scene.items.getItemBounds([token.id]);
+    const tokenCenter = tokenBounds.center;
     const referenceOffsetToWorld = (offsetX: number, offsetY: number) => ({
       x: tokenCenter.x + offsetX,
       y: tokenCenter.y + offsetY
@@ -324,6 +329,9 @@ async function renderHpBars(): Promise<void> {
           badgeSize, badgeSize, badgeSize * 0.48,
           indicator.value, 33
         ));
+        // Stage 4 alignment: TEXT position is not necessarily its rendered
+        // visual center, so measure it against the corresponding circle later.
+        badgeTextAlignments.push({ shapeId: circleId, textId });
       });
     }
   }
@@ -344,6 +352,41 @@ async function renderHpBars(): Promise<void> {
     });
   }
   if (additions.length) await OBR.scene.local.addItems(additions);
+
+  // Match the proven Stage 4 method: align each THP/AC number by the actual
+  // rendered bounds centers of its circle and text, not by their raw positions.
+  if (badgeTextAlignments.length) {
+    const textIds = badgeTextAlignments.map(pair => pair.textId);
+    const textItems = await OBR.scene.local.getItems(textIds);
+    const textById = new Map(textItems.filter(item => item.type === "TEXT").map(item => [item.id, item as Text]));
+    const corrections: Array<{ item: Text; x: number; y: number }> = [];
+
+    for (const pair of badgeTextAlignments) {
+      const textItem = textById.get(pair.textId);
+      if (!textItem) continue;
+      const [circleBounds, textBounds] = await Promise.all([
+        OBR.scene.local.getItemBounds([pair.shapeId]),
+        OBR.scene.local.getItemBounds([pair.textId])
+      ]);
+      const x = circleBounds.center.x - textBounds.center.x;
+      const y = circleBounds.center.y - textBounds.center.y;
+      if (Number.isFinite(x) && Number.isFinite(y) && (Math.abs(x) > 0.0001 || Math.abs(y) > 0.0001)) {
+        corrections.push({ item: textItem, x, y });
+      }
+    }
+
+    if (corrections.length) {
+      await OBR.scene.local.updateItems(corrections.map(entry => entry.item), drafts => {
+        drafts.forEach((draft, index) => {
+          const correction = corrections[index];
+          draft.position = {
+            x: draft.position.x + correction.x,
+            y: draft.position.y + correction.y
+          };
+        });
+      });
+    }
+  }
 }
 
 // Coalesce bursts of scene changes into a single render using the latest scene state.
