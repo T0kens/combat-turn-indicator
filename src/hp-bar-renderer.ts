@@ -400,15 +400,13 @@ async function renderHpBars(): Promise<void> {
     // share one horizontal row immediately above that HP Label, matching the
     // Stat Bubble visual arrangement without covering the HP text or bar.
     const hpLabelGap = tokenHeight * 0.035;
-    const hpLabelTopY = referenceHalfHeight + hpLabelGap;
+    const hpLabelTopY = tokenHeight / 2 + hpLabelGap;
     const badgeSize = minDimension * 0.2;
     const badgeGap = badgeSize * 0.175;
     const rightInset = tokenWidth * 0.045;
-    // Shape.position is the circle's top-left corner, not its center.
-    // Place the complete badge row below the Token and above the HP Label,
-    // preserving a small visible gap between the two elements.
-    const badgeVerticalGap = tokenHeight * 0.025;
-    const badgeRowY = hpLabelTopY - badgeVerticalGap - badgeSize;
+    // Restore the previous badge placement and its proven number alignment.
+    const badgeBottomInset = tokenHeight * 0.02;
+    const badgeRowY = referenceHalfHeight - badgeBottomInset - badgeSize / 2;
 
     if (displayStats?.hp) {
       // GM and players use the exact same HP Label layout. THP is rendered
@@ -420,8 +418,7 @@ async function renderHpBars(): Promise<void> {
     }
 
     const indicators: Array<{ key: "ac" | "thp"; color: string; value: string }> = [];
-    // AC and THP occupy the same row immediately above the HP Label,
-    // with their full circles positioned clear of the Label's top edge.
+    // AC and THP occupy the same row in the Token's lower area.
     // AC remains blue; THP is green and appears only when its value is positive.
     const temporaryHp = displayStats?.hp?.temporary ?? 0;
     // Right-aligned row: THP is always the left badge and AC the right badge.
@@ -433,7 +430,7 @@ async function renderHpBars(): Promise<void> {
       const firstCenterX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
       const badgeLocalY = hasHp
         ? badgeRowY
-        : referenceHalfHeight - badgeSize - tokenHeight * 0.02;
+        : tokenHeight / 2 - badgeBottomInset - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {
         const localX = firstCenterX + index * (badgeSize + badgeGap);
