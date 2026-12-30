@@ -107,12 +107,12 @@ function makeHpLabel(
 ): Label {
   const labelWidth = tokenWidth * 0.78;
   const labelHeight = tokenHeight * 0.16;
-  // Always use the Token's 0-degree reference edge. Rotation must never
-  // change the HP Label's vertical position.
-  const gap = tokenHeight * 0.035;
+  // Keep the HP Label inside the Token, anchored to its 0-degree bottom edge.
+  // This leaves the area below the Token clear for Owlbear's name label.
+  const bottomInset = tokenHeight * 0.04;
   const position = {
     x: tokenCenter.x,
-    y: tokenCenter.y + tokenHeight / 2 + gap + labelHeight / 2
+    y: tokenCenter.y + tokenHeight / 2 - bottomInset - labelHeight / 2
   };
   const hpPercent = Math.max(0, Math.min(100, (stats.hp!.current / stats.hp!.maximum) * 100));
   const segmentCount = 12;
@@ -149,6 +149,10 @@ function makeHpLabel(
     .backgroundColor("#762d36")
     .backgroundOpacity(0.9)
     .cornerRadius(labelHeight * 0.18)
+    // Disable the SDK's default DOWN pointer so the HP Label has a clean,
+    // rounded-rectangle silhouette with no speech-bubble tip.
+    .pointerWidth(0)
+    .pointerHeight(0)
     .minViewScale(1)
     .maxViewScale(1)
     .build();
@@ -385,8 +389,7 @@ async function renderHpBars(): Promise<void> {
       x: tokenCenter.x + offsetX,
       y: tokenCenter.y + offsetY
     });
-    // Fixed 0-degree reference: Token rotation never affects HP display position.
-    const belowTokenGap = tokenHeight * 0.035;
+    // Fixed 0-degree reference: Token rotation never affects Stat Block placement.
     const referenceHalfHeight = tokenHeight / 2;
 
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
@@ -396,17 +399,17 @@ async function renderHpBars(): Promise<void> {
     const acValue = role === "GM" ? exactStats?.ac : validAcValues.get(tokenId);
     const hasAc = acValue !== null && acValue !== undefined;
 
-    // HP is rendered as a Label directly below the Token. AC and THP bubbles
-    // share one horizontal row immediately above that HP Label, matching the
-    // Stat Bubble visual arrangement without covering the HP text or bar.
-    const hpLabelGap = tokenHeight * 0.035;
-    const hpLabelTopY = tokenHeight / 2 + hpLabelGap;
+    // HP Label sits inside the Token with a small inset from its 0-degree
+    // bottom edge. Place the badge row above the Label using edge-to-edge
+    // spacing, rather than a fixed position near the Token's bottom edge.
+    const hpLabelHeight = tokenHeight * 0.16;
+    const hpLabelBottomInset = tokenHeight * 0.04;
+    const hpLabelTopY = referenceHalfHeight - hpLabelBottomInset - hpLabelHeight;
     const badgeSize = minDimension * 0.2;
     const badgeGap = badgeSize * 0.175;
+    const badgeToLabelGap = tokenHeight * 0.025;
     const rightInset = tokenWidth * 0.045;
-    // Restore the previous badge placement and its proven number alignment.
-    const badgeBottomInset = tokenHeight * 0.02;
-    const badgeRowY = referenceHalfHeight - badgeBottomInset - badgeSize / 2;
+    const badgeRowY = hpLabelTopY - badgeToLabelGap - badgeSize / 2;
 
     if (displayStats?.hp) {
       // GM and players use the exact same HP Label layout. THP is rendered
@@ -418,7 +421,7 @@ async function renderHpBars(): Promise<void> {
     }
 
     const indicators: Array<{ key: "ac" | "thp"; color: string; value: string }> = [];
-    // AC and THP occupy the same row in the Token's lower area.
+    // AC and THP occupy the same right-aligned row above the HP Label.
     // AC remains blue; THP is green and appears only when its value is positive.
     const temporaryHp = displayStats?.hp?.temporary ?? 0;
     // Right-aligned row: THP is always the left badge and AC the right badge.
@@ -430,7 +433,7 @@ async function renderHpBars(): Promise<void> {
       const firstCenterX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
       const badgeLocalY = hasHp
         ? badgeRowY
-        : tokenHeight / 2 - badgeBottomInset - badgeSize / 2;
+        : referenceHalfHeight - tokenHeight * 0.04 - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {
         const localX = firstCenterX + index * (badgeSize + badgeGap);
