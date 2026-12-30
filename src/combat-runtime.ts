@@ -85,7 +85,7 @@ export async function publishPlayerHpBarForToken(tokenId: string): Promise<void>
     && typeof metadata[PLAYER_AC_DATA_KEY] === "object"
     ? { ...(metadata[PLAYER_AC_DATA_KEY] as Record<string, number>) }
     : {};
-  if (stats?.ac !== null && stats?.ac !== undefined && Number.isFinite(stats.ac) && stats.ac > 0) {
+  if (stats?.ac !== null && stats?.ac !== undefined && Number.isFinite(stats.ac) && stats.ac >= 0) {
     acMap[tokenId] = stats.ac;
   } else {
     delete acMap[tokenId];

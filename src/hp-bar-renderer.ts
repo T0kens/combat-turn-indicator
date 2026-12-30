@@ -252,7 +252,7 @@ async function renderHpBars(): Promise<void> {
 
   const validAcValues = new Map<string, number>(
     Object.entries(playerAcValues).filter((entry): entry is [string, number] =>
-      typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] > 0
+      typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] >= 0
     )
   );
 

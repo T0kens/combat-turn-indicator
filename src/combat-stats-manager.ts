@@ -51,8 +51,8 @@ async function saveStats() {
     setStatus("Check HP values", true);
     return;
   }
-  if (armorClass !== null && (!Number.isFinite(armorClass) || armorClass <= 0)) {
-    setStatus("AC must be positive or blank", true);
+  if (armorClass !== null && (!Number.isFinite(armorClass) || armorClass < 0)) {
+    setStatus("AC must be zero or greater, or blank", true);
     return;
   }
 
@@ -116,9 +116,7 @@ async function init() {
       if (saved?.hp) {
         current.value = String(saved.hp.current);
         maximum.value = String(saved.hp.maximum);
-        temporary.value = String(saved.hp.temporary);
-      } else {
-        temporary.value = "0";
+        if (saved.hp.temporary > 0) temporary.value = String(saved.hp.temporary);
       }
       if (saved?.ac !== null && saved?.ac !== undefined) ac.value = String(saved.ac);
 

@@ -69,7 +69,7 @@ export function isCombatStats(value: unknown): value is CombatStats {
   const stats = value as Partial<CombatStats>;
   const validHp = stats.hp === null || isHPData(stats.hp);
   const validAc = stats.ac === null
-    || (typeof stats.ac === "number" && Number.isFinite(stats.ac) && stats.ac > 0);
+    || (typeof stats.ac === "number" && Number.isFinite(stats.ac) && stats.ac >= 0);
   return validHp && validAc;
 }
 
@@ -127,7 +127,7 @@ export function getPlayerAcMap(
     if (!key?.startsWith(prefix)) continue;
     const tokenId = decodeURIComponent(key.slice(prefix.length));
     const stats = readCombatStats(storage, { ...scope, tokenId });
-    if (stats?.ac !== null && stats?.ac !== undefined && Number.isFinite(stats.ac) && stats.ac > 0) {
+    if (stats?.ac !== null && stats?.ac !== undefined && Number.isFinite(stats.ac) && stats.ac >= 0) {
       result[tokenId] = stats.ac;
     }
   }

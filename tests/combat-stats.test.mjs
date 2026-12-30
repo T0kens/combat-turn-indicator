@@ -42,6 +42,9 @@ test("valid stats round-trip through local storage", () => {
   const stats = { hp: { current: 17, maximum: 24, temporary: 5 }, ac: 16 };
   writeCombatStats(storage, scope, stats);
   assert.deepEqual(readCombatStats(storage, scope), stats);
+  const zeroAcStats = { hp: null, ac: 0 };
+  writeCombatStats(storage, { ...scope, tokenId: "zero-ac-token" }, zeroAcStats);
+  assert.deepEqual(readCombatStats(storage, { ...scope, tokenId: "zero-ac-token" }), zeroAcStats);
 });
 
 test("invalid or corrupted records are not returned", () => {
@@ -51,6 +54,8 @@ test("invalid or corrupted records are not returned", () => {
   assert.equal(isCombatStats({ hp: { current: -1, maximum: 20, temporary: 0 }, ac: 12 }), false);
   assert.equal(isCombatStats({ hp: { current: 2, maximum: 0, temporary: 0 }, ac: 12 }), false);
   assert.equal(isCombatStats({ hp: null, ac: Infinity }), false);
+  assert.equal(isCombatStats({ hp: null, ac: -1 }), false);
+  assert.equal(isCombatStats({ hp: null, ac: 0 }), true);
 });
 
 test("invalid stats cannot be written", () => {
@@ -68,14 +73,16 @@ test("player HP bar exposes only a clamped percentage", () => {
   assert.equal(getPlayerHpBarPercent({ hp: null, ac: 12 }), null);
 });
 
-test("player AC map shares only positive AC values from the current room and scene", () => {
+test("player AC map shares zero and positive AC values from the current room and scene", () => {
   const storage = createStorage();
   writeCombatStats(storage, scope, { hp: null, ac: 18 });
-  writeCombatStats(storage, { ...scope, tokenId: "token-2" }, { hp: null, ac: null });
+  writeCombatStats(storage, { ...scope, tokenId: "token-2" }, { hp: null, ac: 0 });
+  writeCombatStats(storage, { ...scope, tokenId: "token-3" }, { hp: null, ac: null });
   writeCombatStats(storage, { ...scope, sceneId: "scene-2", tokenId: "token-4" }, { hp: null, ac: 20 });
 
   assert.deepEqual(getPlayerAcMap(storage, { roomId: scope.roomId, sceneId: scope.sceneId }), {
-    "token-1": 18
+    "token-1": 18,
+    "token-2": 0
   });
 });
 
