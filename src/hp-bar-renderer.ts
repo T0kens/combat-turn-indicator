@@ -43,6 +43,9 @@ let lastRenderDiagnosticAt=0;
 // Track the typography/value signature independently of SDK scene Item objects.
 // This avoids reading nested SDK proxies after their callback lifetime expires.
 const badgeTextAlignmentSignatures = new Map<string, string>();
+// Store the correction measured from actual rendered bounds, not from raw Item
+// positions. Reuse this measured offset while the Token moves or resizes.
+const badgeTextAlignmentOffsets = new Map<string, { x: number; y: number }>();
 
 // Owlbear SDK callback values can be revocable proxies. Copy them synchronously
 // while the callback/API result is still valid, before caching or awaiting work.
@@ -97,6 +100,7 @@ export function resetHpBarRendererCache(): void {
   cachedSceneMetadata = null;
   cachedPlayerRole = null;
   badgeTextAlignmentSignatures.clear();
+  badgeTextAlignmentOffsets.clear();
 }
 
 function displayId(tokenId: string, key: string) {
@@ -534,19 +538,14 @@ async function renderHpBars(sceneItemsSnapshot?: Item[]): Promise<void> {
           32, "CIRCLE"
         ));
 
-        // Keep the measured text-to-circle alignment offset when the Token moves.
-        // The text's corrected world position is intentionally not identical to
-        // the circle's raw position, so rebuilding it from the raw position on
-        // every frame would make the number drift out of its badge.
-        const oldCircle = existing.get(circleId);
-        const oldText = existing.get(textId);
-        const alignedTextPosition = oldCircle && oldText &&
-          oldCircle.type === "SHAPE" && oldText.type === "TEXT"
-          ? {
-              x: position.x + oldText.position.x - oldCircle.position.x,
-              y: position.y + oldText.position.y - oldCircle.position.y
-            }
-          : position;
+        // Reuse the correction measured from the actual rendered bounds.
+        // Do not infer text alignment from the raw positions of cached Items:
+        // Owlbear's TEXT baseline/visual bounds do not necessarily match them.
+        const alignmentOffset = badgeTextAlignmentOffsets.get(textId) ?? { x: 0, y: 0 };
+        const alignedTextPosition = {
+          x: position.x + alignmentOffset.x,
+          y: position.y + alignmentOffset.y
+        };
         const nextText = makeText(
           textId, token, alignedTextPosition.x, alignedTextPosition.y,
           badgeSize, badgeSize, badgeSize * 0.48,
@@ -603,7 +602,17 @@ async function renderHpBars(sceneItemsSnapshot?: Item[]): Promise<void> {
       ]);
       const x = circleBounds.center.x - textBounds.center.x;
       const y = circleBounds.center.y - textBounds.center.y;
-      if (Number.isFinite(x) && Number.isFinite(y) && (Math.abs(x) > 0.0001 || Math.abs(y) > 0.0001)) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+
+      // The measured bounds correction is relative to the offset already
+      // applied to this text. Accumulate it so future Token movement can reuse
+      // the complete, proven correction without measuring on every frame.
+      const previousOffset = badgeTextAlignmentOffsets.get(pair.textId) ?? { x: 0, y: 0 };
+      badgeTextAlignmentOffsets.set(pair.textId, {
+        x: previousOffset.x + x,
+        y: previousOffset.y + y
+      });
+      if (Math.abs(x) > 0.0001 || Math.abs(y) > 0.0001) {
         corrections.push({ item: textItem, x, y });
       }
     }
