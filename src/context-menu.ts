@@ -165,7 +165,7 @@ export async function registerContextMenu(): Promise<void> {
     }],
     async onClick(context) {
       if (context.items.length !== 1) return;
-      // Stage 4B: test the blue baseline and red HP track together.
+      // Stage 4C: add a blue frame, then add a smaller red marker separately.
       const { showHpLayoutPrototype } = await import("./hp-display-prototype");
       await showHpLayoutPrototype(context.items[0]);
     }

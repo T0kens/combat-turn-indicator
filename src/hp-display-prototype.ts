@@ -312,16 +312,18 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     !Number.isFinite(bounds.height) || bounds.height <= 0 ||
     !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y)
   ) {
-    OBR.notification.show("Stage 4 stopped: invalid Token geometry.", "WARNING");
+    OBR.notification.show("Stage 4C stopped: invalid Token geometry.", "WARNING");
     return;
   }
 
   await removeDiagnosticsForToken(token.id);
 
-  const id = PREFIX + "stage4-red-marker-" + token.id;
-  const marker: Shape = buildShape()
-    .id(id)
-    .name("HP Layout Stage 4 Red Diagnostic Marker")
+  // Add the two shapes in separate calls. Both use the exact Stage 3
+  // attachment configuration; only size and color differ.
+  const baselineId = PREFIX + "stage4c-blue-frame-" + token.id;
+  const baseline: Shape = buildShape()
+    .id(baselineId)
+    .name("HP Layout Stage 4C Blue Baseline")
     .position({ x: token.position.x, y: token.position.y })
     .rotation(0)
     .attachedTo(token.id)
@@ -335,49 +337,82 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .width(Math.max(24, Math.min(80, bounds.width * 0.35)))
     .height(Math.max(16, Math.min(40, bounds.height * 0.35)))
     .shapeType("RECTANGLE")
-    .fillColor("#d94b4b")
+    .fillColor("#00d5ff")
     .fillOpacity(0.9)
     .strokeColor("#ffffff")
     .strokeOpacity(1)
     .strokeWidth(4)
     .build();
 
+  const redId = PREFIX + "stage4c-red-inset-" + token.id;
+  const red: Shape = buildShape()
+    .id(redId)
+    .name("HP Layout Stage 4C Red Inset")
+    .position({ x: token.position.x, y: token.position.y })
+    .rotation(0)
+    .attachedTo(token.id)
+    .disableAttachmentBehavior(["ROTATION"])
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .zIndex(token.zIndex + 1001)
+    .width(Math.max(12, Math.min(40, bounds.width * 0.175)))
+    .height(Math.max(8, Math.min(20, bounds.height * 0.175)))
+    .shapeType("RECTANGLE")
+    .fillColor("#d94b4b")
+    .fillOpacity(0.95)
+    .strokeColor("#ffffff")
+    .strokeOpacity(1)
+    .strokeWidth(2)
+    .build();
+
   try {
-    await OBR.scene.local.addItems([marker]);
-    const added = await OBR.scene.local.getItems([id]);
-    const confirmed = added.find(item => item.id === id);
-    if (!confirmed) {
-      OBR.notification.show("Stage 4 failed: red marker was not found after creation.", "WARNING");
-      console.error("Stage 4 red marker missing after addItems", {
-        id, tokenId: token.id, tokenPosition: token.position, bounds
-      });
+    await OBR.scene.local.addItems([baseline]);
+    const baselineAdded = await OBR.scene.local.getItems([baselineId]);
+    const baselineConfirmed = baselineAdded.find(item => item.id === baselineId);
+    if (!baselineConfirmed) {
+      OBR.notification.show("Stage 4C failed: blue baseline missing after first add.", "WARNING");
+      console.error("Stage 4C blue baseline missing", { baselineId, tokenId: token.id, bounds });
       return;
     }
 
-    const verified = confirmed.attachedTo === token.id &&
-      confirmed.layer === "ATTACHMENT" &&
-      confirmed.visible === true &&
-      (confirmed.disableAttachmentBehavior ?? []).includes("ROTATION");
-    console.info("Stage 4 red-only diagnostic", {
-      id: confirmed.id,
-      type: confirmed.type,
-      position: confirmed.position,
-      width: confirmed.type === "SHAPE" ? (confirmed as Shape).width : undefined,
-      height: confirmed.type === "SHAPE" ? (confirmed as Shape).height : undefined,
-      layer: confirmed.layer,
-      attachedTo: confirmed.attachedTo,
-      disableAttachmentBehavior: confirmed.disableAttachmentBehavior ?? [],
-      verified
+    // Separate insertion intentionally isolates batch-add behavior.
+    await OBR.scene.local.addItems([red]);
+    const added = await OBR.scene.local.getItems([baselineId, redId]);
+    const blueConfirmed = added.find(item => item.id === baselineId);
+    const redConfirmed = added.find(item => item.id === redId);
+
+    const describe = (item: Item | undefined) => item ? ({
+      id: item.id,
+      type: item.type,
+      position: item.position,
+      width: item.type === "SHAPE" ? (item as Shape).width : undefined,
+      height: item.type === "SHAPE" ? (item as Shape).height : undefined,
+      layer: item.layer,
+      attachedTo: item.attachedTo,
+      visible: item.visible,
+      disableAttachmentBehavior: item.disableAttachmentBehavior ?? []
+    }) : null;
+
+    const bothExist = Boolean(blueConfirmed && redConfirmed);
+    console.info("Stage 4C sequential two-shape diagnostic", {
+      tokenId: token.id,
+      bounds,
+      blue: describe(blueConfirmed),
+      red: describe(redConfirmed),
+      bothExist
     });
 
     OBR.notification.show(
-      verified
-        ? "Stage 4 red-only marker added. Check whether the red rectangle is visible."
-        : "Stage 4 warning: red marker attachment settings did not match.",
-      verified ? "INFO" : "WARNING"
+      bothExist
+        ? "Stage 4C added: blue outer frame + red inner marker. Check both on the Token."
+        : "Stage 4C warning: blue " + (blueConfirmed ? "found" : "missing") + ", red " + (redConfirmed ? "found" : "missing") + ". Check the extension console.",
+      bothExist ? "INFO" : "WARNING"
     );
   } catch (error) {
-    console.error("Stage 4 red-only diagnostic failed", error);
-    OBR.notification.show("Stage 4 failed while adding the red marker. Check the extension console.", "WARNING");
+    console.error("Stage 4C sequential two-shape diagnostic failed", error);
+    OBR.notification.show("Stage 4C failed while adding the two markers. Check the extension console.", "WARNING");
   }
 }
