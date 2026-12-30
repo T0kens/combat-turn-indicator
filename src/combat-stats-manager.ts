@@ -21,8 +21,7 @@ const temporary = document.getElementById("hp-temporary") as HTMLInputElement;
 const ac = document.getElementById("ac") as HTMLInputElement;
 const hpEnabled = document.getElementById("hp-enabled") as HTMLInputElement;
 const hpPreviewValues = document.getElementById("hp-preview-values") as HTMLOutputElement;
-const hpPreviewTrack = document.getElementById("hp-preview-track") as HTMLElement;
-const hpPreviewFill = document.getElementById("hp-preview-fill") as HTMLElement;
+const hpPreviewBar = document.getElementById("hp-preview-bar") as HTMLOutputElement;
 const showHpBar = document.getElementById("show-hp-bar") as HTMLInputElement;
 
 let tokenId: string | null = null;
@@ -59,15 +58,15 @@ function updateHpPreview() {
 
   if (!valid) {
     hpPreviewValues.textContent = "— / —";
-    hpPreviewFill.style.width = "0%";
-    hpPreviewTrack.setAttribute("aria-valuenow", "0");
+    hpPreviewBar.textContent = "▱".repeat(12);
     return;
   }
 
   const percent = Math.max(0, Math.min(100, (hpCurrent / hpMaximum) * 100));
+  const segmentCount = 12;
+  const filledSegments = Math.round((percent / 100) * segmentCount);
   hpPreviewValues.textContent = `${current.value} / ${maximum.value}`;
-  hpPreviewFill.style.width = `${percent}%`;
-  hpPreviewTrack.setAttribute("aria-valuenow", String(Math.round(percent)));
+  hpPreviewBar.textContent = "▰".repeat(filledSegments) + "▱".repeat(segmentCount - filledSegments);
 }
 
 async function saveStats() {
