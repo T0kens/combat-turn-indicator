@@ -53,8 +53,8 @@ export async function setPlayerCombatStatsEditSetting(allow: boolean): Promise<v
   await OBR.scene.setMetadata({ [PLAYER_COMBAT_STATS_EDIT_KEY]: allow });
 }
 
-export async function getSharedCombatStatsMap(): Promise<Record<string, CombatStats>> {
-  const metadata = await OBR.scene.getMetadata();
+export async function getSharedCombatStatsMap(metadataSnapshot?: Record<string, unknown>): Promise<Record<string, CombatStats>> {
+  const metadata = metadataSnapshot ?? await OBR.scene.getMetadata();
   const raw = metadata[PLAYER_COMBAT_STATS_DATA_KEY];
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const result: Record<string, CombatStats> = {};

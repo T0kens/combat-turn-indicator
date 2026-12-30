@@ -29,6 +29,76 @@ const OPACITY = {
   hpFill: 0.68
 };
 
+// Local overlay items and grid DPI change far less often than Token geometry.
+// Cache them so each drag/resize frame avoids two extra SDK round-trips.
+let cachedLocalItems: Item[] | null = null;
+let offLocalItemsChange: (() => void) | undefined;
+let cachedSceneDpi: number | undefined;
+let offGridChange: (() => void) | undefined;
+let cachedSceneMetadata: Record<string, unknown> | null = null;
+let offMetadataChange: (() => void) | undefined;
+let cachedPlayerRole: "GM" | "PLAYER" | null = null;
+let renderDiagnosticCount=0;
+let lastRenderDiagnosticAt=0;
+// Track the typography/value signature independently of SDK scene Item objects.
+// This avoids reading nested SDK proxies after their callback lifetime expires.
+const badgeTextAlignmentSignatures = new Map<string, string>();
+
+// Owlbear SDK callback values can be revocable proxies. Copy them synchronously
+// while the callback/API result is still valid, before caching or awaiting work.
+function toPlainData<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+async function getCachedSceneMetadata(): Promise<Record<string, unknown>> {
+  if (cachedSceneMetadata === null) {
+    cachedSceneMetadata = toPlainData(await OBR.scene.getMetadata());
+    offMetadataChange = OBR.scene.onMetadataChange(metadata => {
+      cachedSceneMetadata = toPlainData(metadata);
+    });
+  }
+  return cachedSceneMetadata;
+}
+
+async function getCachedPlayerRole(): Promise<"GM" | "PLAYER"> {
+  if (cachedPlayerRole === null) cachedPlayerRole = await OBR.player.getRole();
+  return cachedPlayerRole;
+}
+
+async function getCachedLocalItems(): Promise<Item[]> {
+  if (cachedLocalItems === null) {
+    cachedLocalItems = toPlainData(await OBR.scene.local.getItems());
+    offLocalItemsChange = OBR.scene.local.onChange(items => {
+      cachedLocalItems = toPlainData(items);
+    });
+  }
+  return cachedLocalItems;
+}
+
+async function getCachedSceneDpi(): Promise<number> {
+  if (cachedSceneDpi === undefined) {
+    cachedSceneDpi = await OBR.scene.grid.getDpi();
+    offGridChange = OBR.scene.grid.onChange(grid => {
+      cachedSceneDpi = grid.dpi;
+    });
+  }
+  return cachedSceneDpi;
+}
+
+export function resetHpBarRendererCache(): void {
+  offLocalItemsChange?.();
+  offGridChange?.();
+  offMetadataChange?.();
+  offLocalItemsChange = undefined;
+  offGridChange = undefined;
+  offMetadataChange = undefined;
+  cachedLocalItems = null;
+  cachedSceneDpi = undefined;
+  cachedSceneMetadata = null;
+  cachedPlayerRole = null;
+  badgeTextAlignmentSignatures.clear();
+}
+
 function displayId(tokenId: string, key: string) {
   return `${PREFIX}${key}-${tokenId}`;
 }
@@ -223,8 +293,10 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
   return true;
 }
 
-async function renderHpBars(): Promise<void> {
-  const [metadata, role] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole()]);
+async function renderHpBars(sceneItemsSnapshot?: Item[]): Promise<void> {
+  const renderStartedAt=performance.now();
+  renderDiagnosticCount++;
+  const [metadata, role] = await Promise.all([getCachedSceneMetadata(), getCachedPlayerRole()]);
   let playerHpValues: Record<string, unknown> = {};
   let playerAcValues: Record<string, unknown> = {};
   let playerHeightValues: Record<string, unknown> = {};
@@ -240,7 +312,7 @@ async function renderHpBars(): Promise<void> {
   }
 
   if (role === "GM") {
-    const sharedStats = await getSharedCombatStatsMap();
+    const sharedStats = await getSharedCombatStatsMap(metadata);
     gmStats = sharedStats;
     playerHpValues = Object.fromEntries(Object.entries(sharedStats).filter(([, stats]) => !!stats.hp).map(([id, stats]) => [id, stats.hp]));
   } else {
@@ -278,7 +350,7 @@ async function renderHpBars(): Promise<void> {
     }
   }
   const tokenIds = [...new Set([...validPlayerHpValues.keys(), ...validAcValues.keys(), ...validHeightValues.keys(), ...Object.keys(gmStats)])];
-  const local = await OBR.scene.local.getItems();
+  const local = await getCachedLocalItems();
   const existing = new Map(local
     .filter(item =>
       item.id.startsWith(PREFIX) ||
@@ -288,13 +360,33 @@ async function renderHpBars(): Promise<void> {
     .map(item => [item.id, item]));
 
   if (!tokenIds.length) {
-    if (existing.size) await OBR.scene.local.deleteItems([...existing.keys()]);
+    const now=performance.now();
+    if(now-lastRenderDiagnosticAt>=1000){
+      console.info("[Combat Stats Diagnostic] render has no tracked stat tokens", {
+        renderCount:renderDiagnosticCount,role,localOverlayItems:existing.size,
+        sceneSnapshotProvided:!!sceneItemsSnapshot
+      });
+      renderDiagnosticCount=0;
+      lastRenderDiagnosticAt=now;
+    }
+    if (existing.size) {
+      const existingIds = [...existing.keys()];
+      await OBR.scene.local.deleteItems(existingIds);
+      const removed = new Set(existingIds);
+      cachedLocalItems = (cachedLocalItems ?? []).filter(item => !removed.has(item.id));
+    }
     return;
   }
 
-  const tokens = await OBR.scene.items.getItems(tokenIds);
+  // Scene item change events already provide the complete latest item list.
+  // Reuse that snapshot during Token drag/resize instead of making another SDK
+  // round-trip to fetch the same Token geometry for every animation frame.
+  const tokenIdSet = new Set(tokenIds);
+  const tokens = sceneItemsSnapshot
+    ? sceneItemsSnapshot.filter(item => tokenIdSet.has(item.id))
+    : await OBR.scene.items.getItems(tokenIds);
   const tokenById = new Map(tokens.map(token => [token.id, token]));
-  const sceneDpi = await OBR.scene.grid.getDpi();
+  const sceneDpi = await getCachedSceneDpi();
   const wanted = new Set<string>();
   const additions: Item[] = [];
   const updates: Array<{ old: Item; next: Item }> = [];
@@ -303,17 +395,35 @@ async function renderHpBars(): Promise<void> {
 
   const schedule = (next: Item, replaceWhenChanged = false): boolean => {
     wanted.add(next.id);
+
+    // Calculate alignment independently of whether the TEXT item's content
+    // needs an update. Existing badges from before this cache was introduced
+    // may have the right text/style but an incorrect rendered center.
+    let needsAlignment = false;
+    if (next.type === "TEXT") {
+      const nextText = (next as Text).text;
+      const signature = [
+        nextText.plainText, nextText.width, nextText.height,
+        nextText.style.fontSize, nextText.style.fontFamily,
+        nextText.style.fontWeight, nextText.style.textAlign,
+        nextText.style.textAlignVertical, nextText.style.fillColor,
+        nextText.style.fillOpacity
+      ].join("|");
+      needsAlignment = badgeTextAlignmentSignatures.get(next.id) !== signature;
+      badgeTextAlignmentSignatures.set(next.id, signature);
+    }
+
     const oldItem = existing.get(next.id);
     if (!oldItem) {
       additions.push(next);
-      return next.type === "TEXT";
+      return needsAlignment;
     }
     if (oldItem.type !== next.type) {
       replacements.add(next.id);
       additions.push(next);
-      return next.type === "TEXT";
+      return needsAlignment;
     }
-    if (!needsUpdate(oldItem, next)) return false;
+    if (!needsUpdate(oldItem, next)) return needsAlignment;
 
     if (replaceWhenChanged) {
       replacements.add(next.id);
@@ -322,10 +432,7 @@ async function renderHpBars(): Promise<void> {
       updates.push({ old: oldItem, next });
     }
 
-    // Text centering correction is only needed when its typography or
-    // dimensions change. Position-only updates preserve the same correction.
-    return next.type === "TEXT" && oldItem.type === "TEXT" &&
-      JSON.stringify((oldItem as Text).text) !== JSON.stringify((next as Text).text);
+    return needsAlignment;
   };
 
   for (const tokenId of tokenIds) {
@@ -426,11 +533,26 @@ async function renderHpBars(): Promise<void> {
           badgeSize, badgeSize, indicator.color, OPACITY.indicator,
           32, "CIRCLE"
         ));
-        const needsTextAlignment = schedule(makeText(
-          textId, token, position.x, position.y,
+
+        // Keep the measured text-to-circle alignment offset when the Token moves.
+        // The text's corrected world position is intentionally not identical to
+        // the circle's raw position, so rebuilding it from the raw position on
+        // every frame would make the number drift out of its badge.
+        const oldCircle = existing.get(circleId);
+        const oldText = existing.get(textId);
+        const alignedTextPosition = oldCircle && oldText &&
+          oldCircle.type === "SHAPE" && oldText.type === "TEXT"
+          ? {
+              x: position.x + oldText.position.x - oldCircle.position.x,
+              y: position.y + oldText.position.y - oldCircle.position.y
+            }
+          : position;
+        const nextText = makeText(
+          textId, token, alignedTextPosition.x, alignedTextPosition.y,
           badgeSize, badgeSize, badgeSize * 0.48,
           indicator.value, 33
-        ));
+        );
+        const needsTextAlignment = schedule(nextText);
         // Only measure centering when text dimensions/style/value changed.
         // During drag, position-only updates reuse the existing correction.
         if (needsTextAlignment) badgeTextAlignments.push({ shapeId: circleId, textId });
@@ -439,21 +561,30 @@ async function renderHpBars(): Promise<void> {
   }
 
   const removals = [...existing.keys()].filter(id => !wanted.has(id) || replacements.has(id));
-  if (removals.length) await OBR.scene.local.deleteItems(removals);
-
-  // Apply all overlay geometry changes in one Local Scene update. During Token
-  // rotation, THP adds two more moving overlays; updating each item separately
-  // can flood the scene update pipeline and make the rotation handle unresponsive.
-  if (updates.length) {
-    const oldItems = updates.map(({ old }) => old);
-    const nextItems = updates.map(({ next }) => next);
-    await OBR.scene.local.updateItems(oldItems, drafts => {
-      drafts.forEach((draft, index) => {
-        Object.assign(draft as unknown as Item, nextItems[index]);
-      });
-    }, true);
+  if (removals.length) {
+    await OBR.scene.local.deleteItems(removals);
+    const removed = new Set(removals);
+    cachedLocalItems = (cachedLocalItems ?? []).filter(item => !removed.has(item.id));
   }
-  if (additions.length) await OBR.scene.local.addItems(additions);
+
+  // Apply the complete overlay update in one normal Local Scene operation.
+  // The experimental fastUpdate split could leave cached geometry ahead of
+  // the rendered item dimensions, causing badges to remain enlarged after
+  // Token resize-down. Keep position, dimensions, and style in one update.
+  if (updates.length) {
+    await OBR.scene.local.updateItems(updates.map(({ old }) => old), drafts => {
+      drafts.forEach((draft, index) => {
+        Object.assign(draft as unknown as Item, updates[index].next);
+      });
+    });
+    const updatedById = new Map(updates.map(({ next }) => [next.id, next]));
+    cachedLocalItems = (cachedLocalItems ?? []).map(item => updatedById.get(item.id) ?? item);
+  }
+  if (additions.length) {
+    await OBR.scene.local.addItems(additions);
+    const cachedIds = new Set((cachedLocalItems ?? []).map(item => item.id));
+    cachedLocalItems = [...(cachedLocalItems ?? []), ...additions.filter(item => !cachedIds.has(item.id))];
+  }
 
   // Align each Height/THP/AC number by the actual
   // rendered bounds centers of its circle and text, not by their raw positions.
@@ -478,6 +609,7 @@ async function renderHpBars(): Promise<void> {
     }
 
     if (corrections.length) {
+      const correctedById = new Map<string, Text>();
       await OBR.scene.local.updateItems(corrections.map(entry => entry.item), drafts => {
         drafts.forEach((draft, index) => {
           const correction = corrections[index];
@@ -485,9 +617,32 @@ async function renderHpBars(): Promise<void> {
             x: draft.position.x + correction.x,
             y: draft.position.y + correction.y
           };
+          correctedById.set(draft.id, { ...draft, position: { ...draft.position } } as Text);
         });
       });
+      // Keep the measured centering offset in cache; otherwise the next frame
+      // would calculate from a stale pre-correction position and drift.
+      cachedLocalItems = (cachedLocalItems ?? []).map(item => correctedById.get(item.id) ?? item);
     }
+  }
+
+  const diagnosticNow=performance.now();
+  if(diagnosticNow-lastRenderDiagnosticAt>=1000){
+    console.info("[Combat Stats Diagnostic] render summary", {
+      renderCount:renderDiagnosticCount,
+      durationMs:Number((diagnosticNow-renderStartedAt).toFixed(2)),
+      role,
+      sceneSnapshotProvided:!!sceneItemsSnapshot,
+      sceneItems:sceneItemsSnapshot?.length ?? null,
+      trackedTokens:tokenIds.length,
+      localOverlayItems:existing.size,
+      updates:updates.length,
+      additions:additions.length,
+      removals:removals.length,
+      badgeTextAlignments:badgeTextAlignments.length
+    });
+    renderDiagnosticCount=0;
+    lastRenderDiagnosticAt=diagnosticNow;
   }
 }
 
@@ -496,18 +651,24 @@ async function renderHpBars(): Promise<void> {
 // while a Token was being rotated or dragged.
 let renderInFlight: Promise<void> | null = null;
 let renderRequested = false;
+let pendingSceneItemsSnapshot: Item[] | undefined;
 
-export function syncPlayerHpBars(): Promise<void> {
+export function syncPlayerHpBars(sceneItemsSnapshot?: Item[]): Promise<void> {
   renderRequested = true;
+  // Keep only the newest event snapshot while a render is in flight.
+  if (sceneItemsSnapshot) pendingSceneItemsSnapshot = sceneItemsSnapshot;
 
   if (!renderInFlight) {
     renderInFlight = (async () => {
       while (renderRequested) {
         renderRequested = false;
-        await renderHpBars();
+        const latestSceneItems = pendingSceneItemsSnapshot;
+        pendingSceneItemsSnapshot = undefined;
+        await renderHpBars(latestSceneItems);
       }
     })()
       .catch(error => {
+        console.error("[Combat Stats Diagnostic] renderer failed", error);
         console.warn("Could not synchronize combat stat displays", error);
       })
       .finally(() => {

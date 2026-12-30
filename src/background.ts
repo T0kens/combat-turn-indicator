@@ -4,20 +4,26 @@ import {registerContextMenu} from "./context-menu";
 import {clearTurnIfTokenWasDeleted} from "./turn-state";
 import {syncActiveTurnMarker} from "./active-turn-marker";
 import {openTurnOverlay,closeTurnOverlay,prepareTurnOverlay,disposeTurnOverlay} from "./turn-overlay";
-import {syncPlayerHpBars} from "./hp-bar-renderer";
+import {syncPlayerHpBars,resetHpBarRendererCache} from "./hp-bar-renderer";
 import {setPlayerHpBarSetting} from "./combat-runtime";
 
 let offMeta:(()=>void)|undefined;
 let offItems:(()=>void)|undefined;
 let activeTurn:ActiveTurn|null=null;
 let hpSyncFrame=0;
+let latestSceneItems: import("@owlbear-rodeo/sdk").Item[] | undefined;
+let sceneReadyGeneration=0;
+let lastHpEventLogAt=0;
+let hpSceneEventCount=0;
 
 // Coalesce high-frequency Token drag/resize events to one stat render per frame.
 function requestHpSyncOnNextFrame(){
  if(hpSyncFrame)return;
  hpSyncFrame=window.requestAnimationFrame(()=>{
   hpSyncFrame=0;
-  void syncPlayerHpBars();
+  const snapshot=latestSceneItems;
+  latestSceneItems=undefined;
+  void syncPlayerHpBars(snapshot);
  });
 }
 
@@ -41,14 +47,22 @@ async function syncTokenFlags(previous:ActiveTurn|null,next:ActiveTurn|null){
 }
 
 async function sceneReady(ready:boolean){
+ const generation=++sceneReadyGeneration;
+ console.info("[Combat Stats Diagnostic] sceneReady", {ready,generation});
  offMeta?.();offItems?.();offMeta=undefined;offItems=undefined;
  if(!ready){
+  latestSceneItems=undefined;
+  resetHpBarRendererCache();
   void syncActiveTurnMarker(activeTurn,null);
   activeTurn=null;
   void disposeTurnOverlay();
   return;
  }
  const meta=await OBR.scene.getMetadata();
+ if(generation!==sceneReadyGeneration){
+  console.info("[Combat Stats Diagnostic] ignored stale sceneReady setup", {generation,current:sceneReadyGeneration});
+  return;
+ }
  if(await OBR.player.getRole()==="GM" && (
   typeof meta[PLAYER_HP_BAR_VISIBILITY_KEY]!=="boolean" ||
   !meta[PLAYER_AC_DATA_KEY]
@@ -64,6 +78,10 @@ async function sceneReady(ready:boolean){
  void syncPlayerHpBars();
  await syncOverlay(meta);
  await syncActiveTurnMarker(null,activeTurn);
+ if(generation!==sceneReadyGeneration){
+  console.info("[Combat Stats Diagnostic] ignored stale listener registration", {generation,current:sceneReadyGeneration});
+  return;
+ }
  offMeta=OBR.scene.onMetadataChange(next=>{
   const nextTurn=isActiveTurn(next[TURN_METADATA_KEY])?next[TURN_METADATA_KEY] as ActiveTurn:null;
   const previousTurn=activeTurn;
@@ -75,8 +93,23 @@ async function sceneReady(ready:boolean){
   void syncPlayerHpBars();
  });
  offItems=OBR.scene.items.onChange(items=>{
+  // SDK callback Items are revocable proxies; snapshot them synchronously before
+  // requestAnimationFrame hands them to the asynchronous renderer.
+  latestSceneItems=JSON.parse(JSON.stringify(items)) as import("@owlbear-rodeo/sdk").Item[];
+  hpSceneEventCount++;
+  const now=performance.now();
+  if(now-lastHpEventLogAt>=1000){
+   const imageItems=items.filter(item=>item.type==="IMAGE");
+   console.info("[Combat Stats Diagnostic] scene item events", {
+    eventsInLastSecond:hpSceneEventCount,
+    totalSceneItems:items.length,
+    imageItems:imageItems.length,
+    sampleImages:imageItems.slice(0,3).map(item=>({id:item.id,x:item.position.x,y:item.position.y,scale:item.scale}))
+   });
+   hpSceneEventCount=0;
+   lastHpEventLogAt=now;
+  }
   void clearTurnIfTokenWasDeleted(items);
-  if(activeTurn&&items.some(item=>item.id===activeTurn?.tokenId))void syncOverlay();
   requestHpSyncOnNextFrame();
  });
 }
