@@ -10,7 +10,11 @@ import { buildGmCombatStatsMap } from "./combat-runtime";
 import { getBrowserLocalStorage, getPlayerHpMap, type CombatStats } from "./combat-stats";
 
 const PREFIX = "combat-turn-indicator-stat-bubble-";
-const LEGACY_PREFIXES = ["combat-turn-indicator-hp-bar-", "combat-turn-indicator-gm-stats-"];
+const LEGACY_PREFIXES = [
+  "combat-turn-indicator-hp-bar-",
+  "combat-turn-indicator-gm-stats-",
+  "combat-turn-indicator-hp-prototype-"
+];
 const COLORS = {
   hp: "#d94b4b",
   hpDark: "#762d36",
@@ -60,41 +64,6 @@ function makeShape(
     .strokeOpacity(0)
     .strokeWidth(0)
     .build();
-}
-
-function makeRoundedBarParts(
-  id: string,
-  token: Item,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  color: string,
-  opacity: number,
-  zOffset: number
-): Shape[] {
-  // Build a capsule from native SHAPE items only. Owlbear's ShapeType has no
-  // rounded-rectangle option, so two circular caps overlap a center rectangle.
-  // For a very short fill, use a horizontal ellipse so the left/right ends
-  // remain rounded without creating negative-width geometry.
-  if (width <= height) {
-    return [makeShape(id, token, x, y, width, height, color, opacity, zOffset, "CIRCLE")];
-  }
-
-  return [
-    makeShape(
-      `${id}-left-cap`, token, x, y,
-      height, height, color, opacity, zOffset, "CIRCLE"
-    ),
-    makeShape(
-      id, token, x + height / 2, y,
-      width - height, height, color, opacity, zOffset
-    ),
-    makeShape(
-      `${id}-right-cap`, token, x + width - height, y,
-      height, height, color, opacity, zOffset, "CIRCLE"
-    )
-  ];
 }
 
 function makeHpLabel(
@@ -213,16 +182,6 @@ function makeText(
       }
     }
   };
-}
-
-async function removeAllOwnedDisplays(): Promise<void> {
-  const local = await OBR.scene.local.getItems();
-  const owned = local.filter(item =>
-    item.id.startsWith(PREFIX) ||
-    item.id.startsWith("combat-turn-indicator-worldspace-prototype-") ||
-    LEGACY_PREFIXES.some(prefix => item.id.startsWith(prefix))
-  );
-  if (owned.length) await OBR.scene.local.deleteItems(owned.map(item => item.id));
 }
 
 function needsUpdate(oldItem: Item, nextItem: Item): boolean {
@@ -359,7 +318,7 @@ async function renderHpBars(): Promise<void> {
     const token = tokenById.get(tokenId);
     if (!token || token.layer === "ATTACHMENT") continue;
 
-    // Recover the unrotated image dimensions, as verified by the Stage 4 prototype.
+    // Recover unrotated dimensions directly from the Token image and grid DPI.
     // getItemBounds() is an axis-aligned box and becomes misleading at rotated angles.
     if (token.type !== "IMAGE") continue;
     const image = token as Image;
@@ -408,7 +367,7 @@ async function renderHpBars(): Promise<void> {
     // Reduce both badges uniformly to 75% of their previous diameter.
     const badgeSize = minDimension * 0.15;
     const badgeGap = badgeSize * 0.175;
-    // Restore the previously tested edge-to-edge gap above HP Label.
+    // Keep the confirmed 10% Token-height gap above HP Label.
     const badgeToLabelGap = tokenHeight * 0.1;
     const rightInset = tokenWidth * 0.045;
     const badgeRowY = hpLabelTopY - badgeToLabelGap - badgeSize / 2;
@@ -452,8 +411,8 @@ async function renderHpBars(): Promise<void> {
           badgeSize, badgeSize, badgeSize * 0.48,
           indicator.value, 33
         ));
-        // Stage 4 alignment: TEXT position is not necessarily its rendered
-        // visual center, so measure it against the corresponding circle later.
+        // TEXT position is not necessarily its rendered visual center, so
+        // measure it against the corresponding circle before finalizing alignment.
         badgeTextAlignments.push({ shapeId: circleId, textId });
       });
     }
@@ -476,7 +435,7 @@ async function renderHpBars(): Promise<void> {
   }
   if (additions.length) await OBR.scene.local.addItems(additions);
 
-  // Match the proven Stage 4 method: align each THP/AC number by the actual
+  // Align each THP/AC number by the actual
   // rendered bounds centers of its circle and text, not by their raw positions.
   if (badgeTextAlignments.length) {
     const textIds = badgeTextAlignments.map(pair => pair.textId);

@@ -31,15 +31,26 @@ function requireScope(scope: CombatStatsScope): void {
   }
 }
 
-/** Exact stats are stored only in this browser's local storage, never Owlbear shared metadata. */
-export function getCombatStatsStorageKey(scope: CombatStatsScope): string {
-  requireScope(scope);
+/** Shared key prefix for all stats belonging to one room and scene. */
+export function getCombatStatsStoragePrefix(
+  scope: Omit<CombatStatsScope, "tokenId">
+): string {
+  for (const [field, value] of Object.entries(scope)) {
+    if (typeof value !== "string" || value.trim().length === 0) {
+      throw new TypeError(`Combat stats scope requires a non-empty ${field}`);
+    }
+  }
   return [
     STORAGE_NAMESPACE,
     encodeURIComponent(scope.roomId),
-    encodeURIComponent(scope.sceneId),
-    encodeURIComponent(scope.tokenId)
-  ].join(":");
+    encodeURIComponent(scope.sceneId)
+  ].join(":") + ":";
+}
+
+/** Exact stats are stored in the GM browser's local storage, scoped per token. */
+export function getCombatStatsStorageKey(scope: CombatStatsScope): string {
+  requireScope(scope);
+  return getCombatStatsStoragePrefix(scope) + encodeURIComponent(scope.tokenId);
 }
 
 export function isHPData(value: unknown): value is HPData {
@@ -103,11 +114,7 @@ export function getPlayerAcMap(
   storage: StorageLike,
   scope: Omit<CombatStatsScope, "tokenId">
 ): Record<string, number> {
-  const prefix = [
-    STORAGE_NAMESPACE,
-    encodeURIComponent(scope.roomId),
-    encodeURIComponent(scope.sceneId)
-  ].join(":") + ":";
+  const prefix = getCombatStatsStoragePrefix(scope);
   const result: Record<string, number> = {};
   const browserStorage = storage as StorageLike & {
     length?: number;
@@ -135,17 +142,12 @@ export function getBrowserLocalStorage(): StorageLike {
   return window.localStorage;
 }
 
-
 /** Returns current/max/temporary HP for identical GM/player Token rendering. */
 export function getPlayerHpMap(
   storage: StorageLike,
   scope: Omit<CombatStatsScope, "tokenId">
 ): Record<string, { current: number; maximum: number; temporary: number }> {
-  const prefix = [
-    STORAGE_NAMESPACE,
-    encodeURIComponent(scope.roomId),
-    encodeURIComponent(scope.sceneId)
-  ].join(":") + ":";
+  const prefix = getCombatStatsStoragePrefix(scope);
   const result: Record<string, { current: number; maximum: number; temporary: number }> = {};
   const browserStorage = storage as StorageLike & { length?: number; key?: (index: number) => string | null };
   if (typeof browserStorage.length !== "number" || typeof browserStorage.key !== "function") return result;

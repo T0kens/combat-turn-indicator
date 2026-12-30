@@ -1,15 +1,17 @@
 # Combat Toolkit — Data Design & Migration Plan
 
-Status: Design approved for the storage/privacy direction; foundational local Combat Stats and player HP-bar projection modules implemented. No live Owlbear room data has been changed.
-Last reviewed: 2026-12-29
+Status: Living design and roadmap. The current production Combat Stats implementation is deployed on `feature/player-conditions`; the on-token Stat layout was confirmed by the user on 2026-12-30 (Version 0.9.30).
+Last reviewed: 2026-12-30
 Current branch: feature/player-conditions
+
+> **Current implementation overrides older privacy proposals below:** the GM browser's local storage is the canonical editable source, but the current user-approved player display intentionally shares HP current/max/temporary values when **Show HP Bar to Players** is ON. AC is shared independently of that switch. Room participants/extensions can read values published to Scene Metadata. Do not describe these published values as private. See the updated Sections 13.5 and 15.
 
 ## 1. Goals and constraints
 
 - Extend Combat Turn Indicator into a lean Complete Combat Toolkit.
 - Preserve all currently working features: Your Turn card, Active Turn marker, Conditions, custom Conditions, and token badges.
 - Add a multi-combatant combat session without replacing the existing feature architecture wholesale.
-- Keep non-secret shared combat state and player-visible derived HP-bar state in Scene Metadata. Keep exact HP, Temp HP, and AC only in GM browser-local storage; never put exact stats in shared Item Metadata.
+- Keep the GM editable Combat Stats record in GM browser-local storage. The current player-facing on-token display intentionally publishes HP current/max/temporary values when enabled and AC independently in shared Scene Metadata; treat those published values as visible to all room participants.
 - Do not introduce a Tie Breaker field or mechanic.
 - Initiative accepts finite decimal numbers.
 - The order of the combatants array is the authoritative tracker order. It is not continuously derived from Initiative.
@@ -253,7 +255,7 @@ interface CombatStats {
 }
 ```
 
-For the first implementation, store HP and AC together in GM browser-local storage, keyed by room ID, a stable scene namespace, and token ID. This keeps one token-specific record without exposing exact values through shared metadata. The player-facing percentage is a separate derived value and must never be used to reconstruct exact stats.
+For the first implementation, store HP and AC together in GM browser-local storage, keyed by room ID, a stable scene namespace, and token ID. This remains the canonical editable record. The current user-approved on-token display separately publishes HP current/max/temporary values when enabled; the Your Turn card may continue to use a derived percentage where appropriate.
 
 Validation and display rules:
 - Missing or invalid combat stats must not prevent the Your Turn card from appearing.
@@ -390,7 +392,7 @@ Colors are semantic starting points, not final hard-coded values; allow later th
 - Reuse the same `CombatStats` record used by the Your Turn card. Do not create a second HP/AC data store.
 - Do not read or write Stat Bubbles metadata. This extension must remain independent of whether Stat Bubbles is installed.
 - The Combat Stats record is the source of truth; on-token bars/bubbles are derived display objects only.
-- GM-local Combat Stats changes must refresh the GM's card and token displays promptly. The GM then publishes only derived HP-bar percentages for player clients when visibility is ON; player clients never subscribe to or receive the GM's local exact-stat records.
+- GM-local Combat Stats changes must refresh the GM's card and token displays promptly. When visibility is ON, the GM publishes HP current/max/temporary values for player on-token rendering; AC is published independently. Player clients do not access the GM browser's local storage, but can read the values deliberately copied into shared Scene Metadata.
 - Missing or invalid values should remove only the corresponding display, not the token or other valid stats.
 
 ### 13.4 Rendering architecture and collision avoidance
@@ -406,7 +408,7 @@ Colors are semantic starting points, not final hard-coded values; allow later th
 
 ### 13.5 Visibility and privacy
 
-Visibility is decided in Section 15. The GM sees exact values from local storage. Players may see only the derived HP bar when **Show HP Bar to Players** is ON (default); when OFF, no HP-derived display data is published. Exact HP, Temp HP, and AC are never shared. Do not treat client-side role gating as server-enforced authorization.
+The GM edits canonical values in local storage. When **Show HP Bar to Players** is ON, the GM publishes HP current, maximum, and temporary HP to shared Scene Metadata; players render the same HP Label and THP badge. AC is published to shared Scene Metadata independently of this switch. When HP visibility is OFF, player HP Label and THP data are cleared/hidden, but AC remains visible. These published values are readable by room participants/extensions; this is an intentional, user-approved visibility choice, not private data. Do not treat client-side role gating as server-enforced authorization.
 
 ### 13.6 Data display rules
 
@@ -451,94 +453,55 @@ Implementation implications:
 - Re-check role when the extension becomes ready and when relevant player state changes if the UI can remain open across role/session changes.
 - `hasPermission` / room permissions are not a substitute for a GM role check for CombatSession writes because the declared permission set has no Scene Metadata write permission.
 - Treat GM-only controls as client-side role-gated UI/actions. Do not describe this as a server-enforced metadata authorization boundary; the inspected SDK surface does not expose a dedicated Scene Metadata write permission.
-- HP visibility is a separate privacy decision. Hiding a number in the UI does not protect shared Item Metadata from clients that can read it. Do not implement player-hidden numeric HP/AC using presentation-only hiding; decide on a genuinely private data path or make the stats visible to all participants before exposing them in player clients.
+- HP visibility is a separate data-sharing decision. Hiding a number in the UI does not protect shared metadata. The current on-token Stat feature deliberately makes HP current/max/temporary visible to all room participants when enabled and AC visible independently. If a future version needs GM-only exact values, it will require a genuinely private data path rather than presentation-only hiding.
 
 This is an SDK declaration/source inspection, not yet a live multi-player permission test.
 
 
-## 15. HP / AC / Temp HP visibility decision — GM-controlled (Option B)
+## 15. HP / AC / Temp HP visibility decision — current production behavior
 
-Decision confirmed by the user on 2026-12-29:
+The current user-approved behavior was confirmed on 2026-12-30 and is implemented in the production **Manage Combat Stats** feature:
 
-- GM can see exact HP current / maximum, Temp HP, and AC.
-- Players may see an HP bar, but must not see exact HP numbers, AC, or Temp HP unless the GM explicitly allows those values.
-- Your Turn Card and on-token stat display must apply the same visibility policy for the current viewer.
-- Per-token and/or global GM controls may be designed later, but defaults must be GM-only exact values and player-facing HP bar only.
+- The GM edits HP current / maximum, Temporary HP, and AC in the GM browser.
+- The GM's browser-local storage is the canonical editable record, scoped by room, scene, and Token ID.
+- **Show HP Bar to Players** defaults to ON. When ON, HP current, maximum, and Temporary HP are published to shared Scene Metadata so players see the same HP Label and THP badge as the GM.
+- When the HP visibility setting is OFF, player HP values and THP display data are cleared/hidden. The GM continues to see the local values.
+- AC is published to shared Scene Metadata independently of the HP visibility setting, so players can see AC even when the HP display is OFF.
+- These published values are readable by room participants/extensions. The current design intentionally makes the displayed values visible to players; it does not provide confidentiality for those values.
+- Exact canonical values remain in the GM browser's local storage and do not automatically synchronize to another GM browser/device. Clearing browser site data may remove the canonical records.
 
-### 15.1 Important Owlbear data-privacy finding
+### 15.1 Owlbear data-sharing constraint
 
-Official Owlbear documentation reviewed:
-- Metadata is a sharing mechanism for custom data on scene items and players; item metadata is shared with other players/extensions. See https://docs.owlbear.rodeo/extensions/reference/metadata/ and https://docs.owlbear.rodeo/extensions/tutorial-initiative-tracker/implement-the-context-menu-item/.
-- `OBR.player.getMetadata()` / `setMetadata()` operate on the current player's metadata. However, `OBR.party.getPlayers()` returns other Player objects, and the Player type includes a `metadata` property. Therefore player metadata must not be treated as a private vault for secrets.
-- Scene item metadata and scene metadata are shared synchronization surfaces, not safe storage for hidden exact stats.
+Owlbear Scene Metadata is shared room data, not a private storage vault. Values published there must be treated as readable by room participants/extensions. Client-side role checks do not provide server-enforced confidentiality for Scene Metadata.
 
-### 15.2 Architecture constraint / release gate
+### 15.2 Canonical storage
 
-Do not store secret exact HP / AC / Temp HP in Scene Metadata, Token Item Metadata, or Player metadata and then merely hide them in the UI. Do not claim that this provides confidentiality.
+- Store the editable canonical Combat Stats record in GM browser-local storage under the `com.example.combat-turn-indicator/combat-stats/v1` namespace.
+- Scope each record by room ID, stable scene ID, and Token ID.
+- Exact records do not automatically sync to another GM browser/device; clearing browser site data can remove them.
+- Do not silently fall back to shared metadata as the canonical source if browser storage is unavailable.
 
-A viable design must separate:
-1. GM-private authoritative exact stats, stored in a genuinely private storage path (for example, a secured backend with authenticated access, if one is adopted).
-2. Player-visible derived display state, containing only the HP bar percentage/state and any fields the GM explicitly permits.
+### 15.3 Player-facing publication
 
-The Owlbear SDK surface inspected so far does not provide a private room-wide extension datastore or server-side authorization for arbitrary metadata. Browser-local storage on the GM device could keep exact values out of player clients, but it would be device-local and would not automatically synchronize across GM devices; this is a trade-off, not an equivalent replacement for a secure shared backend.
+- When **Show HP Bar to Players** is ON, publish HP current, maximum, and temporary values to `PLAYER_HP_BAR_DATA_KEY`. The on-token player renderer uses these values to show the same HP Label and THP badge as the GM.
+- When the setting is OFF, publish an empty HP map; players no longer receive HP/THP display data.
+- Publish valid AC values to `PLAYER_AC_DATA_KEY` regardless of the HP visibility setting.
+- Because these are shared Scene Metadata values, players and other extensions in the room can inspect them. This is an explicit product behavior, not a privacy guarantee.
 
-The storage choice is now resolved in Section 15.3: use GM browser-local storage for exact stats in the first release, with the documented single-device and data-loss trade-offs. Player-facing HP-bar publication is governed by Sections 15.4–15.5. Do not put exact stats in shared metadata as a temporary shortcut.
+### 15.4 Data flow and safeguards
 
+1. The GM edits and validates canonical stats in local storage.
+2. The GM publishes HP current/max/temporary values only when the HP visibility setting is ON.
+3. The GM publishes AC independently of the HP visibility setting.
+4. Player clients render from shared metadata and must remove HP/THP displays when the setting is OFF; AC remains visible.
+5. GM-only controls remain role-gated in the extension UI. This is a client-side check, not server-side authorization for arbitrary metadata writes.
 
-### 15.3 Storage decision — Option A (Lean, GM browser-local storage)
+### 15.5 Current implementation status
 
-Decision confirmed by the user on 2026-12-29: use Option A for the first release.
-
-- Store authoritative exact HP current / maximum, Temp HP, and AC in browser-local storage on the GM's device/browser. Namespace the records by Owlbear room, scene, and token ID so data does not leak between rooms/scenes or attach to the wrong token.
-- Do not put exact HP, maximum HP, Temp HP, or AC in Scene Metadata, Item Metadata, Player metadata, URLs, or player-readable extension messages.
-- Browser-local storage is not shared with player clients. The GM's browser is the authority for exact stats in this first release.
-- This is intentionally a Lean, single-GM-device design: exact stats do not automatically sync to another GM device/browser, and clearing browser site data may delete them. A backup/export and restore path should be considered before a public release.
-- Before relying on it, verify that browser storage is available and persistent inside the deployed Owlbear extension iframe/origin. Handle storage unavailable/quota errors without falling back to shared metadata.
-
-### 15.4 Player HP-bar visibility control
-
-The GM must be able to choose whether players see the HP bar.
-
-- Provide a GM-only setting with a clear on/off control, e.g. **Show HP Bar to Players**.
-- Default: **ON** — players can see the HP bar unless the GM turns it off.
-- OFF: players see no HP bar and no HP percentage/derived health state. GM continues to see exact HP values locally.
-- ON: player clients may receive only the minimum derived display data needed to draw the HP bar (for example, a bounded percentage or coarse health state). Never send current HP, maximum HP, Temp HP, or AC.
-- The Your Turn Card and on-token HP display must use the same player visibility setting. If the setting is OFF, neither surface may reveal the bar.
-- The setting itself may be shared with the room because it is not secret. The derived HP-bar data may be shared only while the setting is ON; when switched OFF, clear the player-facing derived value and remove/hide all player-side HP bars.
-- GM always retains the full local display regardless of the player setting.
-- Default ON is a deliberate user-facing default, not a claim that exact HP is public.
-
-### 15.5 Data-flow and implementation safeguards
-
-1. GM edits exact stats in the GM client; validate and persist them locally.
-2. The GM client computes the permitted player-facing HP-bar representation locally.
-3. Only that derived representation is published for player rendering, and only when **Show HP Bar to Players** is ON.
-4. Player clients must never receive the underlying exact stats through metadata, extension messages, logs, or DOM attributes.
-5. A player client must fail closed: if the visibility setting is missing, invalid, or cannot be read, do not show the HP bar until the shared setting resolves. The intended initial/default setting is ON and must be initialized by the GM/controller.
-6. A single designated GM client is the writer for the shared visibility setting and derived HP-bar state. This is a client-side coordination convention, not server-enforced authorization.
-7. Test both ON and OFF with a separate player account/client and inspect the data visible to that client; a visual-only check is insufficient.
-
-This Option A decision supersedes the earlier undecided storage alternatives in Section 15.2. It also supersedes any earlier proposal in Sections 3.2, 11.4, or 13.3 that exact Combat Stats should be stored in shared token Item Metadata. Those sections describe the intended data shape and display behavior only; their storage location is now GM browser-local storage. Section 13.5's open visibility questions are resolved by Sections 15.3–15.5.
-
-### 15.6 Implementation status — first UI integration
-
-Implemented locally and connected to the Owlbear extension code (not yet verified in a live room):
-- `src/combat-stats.ts`: validated Combat Stats records, browser-local storage helpers, room/scene/token-scoped keys, and bounded HP percentages.
-- `src/combat-runtime.ts`: creates a non-secret stable Scene namespace, reads the GM visibility setting, and publishes only the derived token-ID/percentage map.
-- `src/hp-settings.ts` + `hp-settings.html`: GM-only **Show HP Bar to Players** control. New scenes initialize to ON. Turning OFF clears the shared derived HP map.
-- `src/combat-stats-manager.ts` + `combat-stats.html`: GM-only token HP / Max HP / Temp HP / AC editor. Exact values remain in the GM browser's local storage.
-- `src/hp-bar-renderer.ts`: draws local, non-interactive HP bar attachments. GM clients derive their own bar and exact HP / Temp HP / AC label from local exact stats regardless of player visibility; player clients render only the shared derived HP bar while visibility is ON. Exact GM text is never added to shared scene items.
-- `src/overlay.ts` + `overlay.html`: Your Turn Card shows exact HP current/max, non-zero Temp HP, and AC to the GM; players receive only the HP bar and never exact numbers.
-- `src/context-menu.ts`: GM-only context-menu entries open Combat Stats and HP Display Settings.
-- `tests/`: 9 passing tests for storage scoping, validation, malformed data, HP percentage bounds, and player payload privacy.
-
-Important Option A limitation: browser local storage belongs to the browser profile and extension origin, not to an Owlbear role. It is private from other players on their separate devices, but it is not cryptographically protected from someone with access to the GM's browser profile or developer tools. Browser profiles are not separated by Owlbear role: anyone using the same browser profile and extension origin could potentially inspect this local data. It does not sync to a second GM device. This limitation is part of the selected Lean design.
-
-Still required before release:
-1. Verify local-storage persistence in the actual Owlbear extension iframe and test storage/quota failure behavior.
-2. Test the settings and stats dialogs in Owlbear, including role gating and the context-menu actions.
-3. Test with a separate player account/device: ON must show only the HP bar; OFF must remove the bar and clear all HP-derived shared data. Inspect the actual shared metadata, not only the visuals.
-4. Verify that local storage remains private by testing the expected deployment model (GM and players on separate browser profiles/devices); do not describe Option A as secure against someone sharing the GM browser profile.
-5. Verify the HP bar and GM-only stats label remain correctly positioned after token move, resize, rotation, and scene changes; check the Your Turn Card at narrow viewport sizes.
-
-No deployment, commit, or push has been performed.
+- `src/combat-stats.ts`: validated Combat Stats records, GM browser-local storage helpers, room/scene/Token-scoped keys, and HP percentage calculation used by the turn card.
+- `src/combat-runtime.ts`: stable scene namespace, GM stats lookup, HP visibility setting, and player-facing HP/AC publication.
+- `src/combat-stats-manager.ts` + `combat-stats.html`: GM-only editor for HP, Max HP, THP, AC, and player HP visibility.
+- `src/hp-bar-renderer.ts`: local, non-interactive on-token HP Label and THP/AC badges, rendered from GM-local data for the GM and shared values for players.
+- `src/context-menu.ts`: production menus only; obsolete prototype menu registrations are removed during startup.
+- Prototype-only HP test code and build entry points have been removed from the production package. Existing local prototype overlays are included in renderer cleanup.
+- Automated verification: `npm test`, production build, TypeScript unused-code checks, and `git diff --check` are run before deployment. Visual correctness still requires testing in a live Owlbear room.

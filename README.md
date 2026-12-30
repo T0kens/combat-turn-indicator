@@ -1,46 +1,58 @@
-# Combat Turn Indicator — prototype 0.6.1
+# Combat Turn Indicator
 
-## Features
-- Adds **Your Turn** and **End Turn** to the Character context menu.
-- Shows a compact **Your Turn** card in an anchored Owlbear popover, including the character portrait, name, and active Conditions. Clicking the portrait focuses the scene on that character. The card uses a small popover rather than a full-screen modal, leaving the rest of the map available for interaction.
-- Refreshes the card when the active character's label or Conditions change. Turn state is synchronized through shared Scene Metadata so connected players see the same turn.
-- Displays the **Active Turn** marker using one transparent SVG attachment containing four tight-fit cyan-blue corner brackets with rounded ends. Each player renders a local copy from the shared Active Turn state, avoiding a room-wide item write.
-- Removes the previous token's Active Turn marker when the turn changes or ends.
-- Reads the active character name from the editable text label on the Owlbear token; falls back to the token item name when the label is blank.
-- Adds **Manage Conditions** to a Character's context menu.
-- Stores active conditions in that Character item's metadata, so conditions remain attached to the character.
-- Includes the 15 standard D&D 5e conditions and room-wide custom conditions, using familiar emoji icons for consistent cross-device display.
-- Allows each standard condition to have its own room-synchronized color; custom conditions can be created, assigned an editable emoji icon, recolored, reset, and deleted from the two-column manager layout; active conditions can also be cleared together with a confirmation.
-- Condition changes are synchronized through Owlbear Rodeo scene updates, with serialized writes to avoid stale updates.
-- Token condition badges are placed from the token’s upper-right edge downward; badge frames and letters are created together to reduce partial rendering.
-- Optionally show or hide a condition badge attached to each Character token.
-- Uses a bounded popover for the turn card and never opens a full-screen modal over the scene.
+A multi-user Owlbear Rodeo extension for turn indication, Conditions, and on-token Combat Stats.
+
+Current production release: **0.9.31**.
+
+## Current features
+
+- **Your Turn / End Turn** context-menu actions and a compact Your Turn popover.
+- A local Active Turn marker rendered by each connected client.
+- **Manage Conditions** with the 15 standard D&D 5e Conditions, custom Conditions, colors, and token badges.
+- **Manage Combat Stats** for HP, Max HP, Temporary HP (THP), and Armor Class (AC).
+- On-token Stat display: HP Label inside the Token, with THP and AC badges above it.
+- THP appears only when greater than zero. THP stays left of AC; the badge group is right-aligned. If only one badge exists, it remains right-aligned.
+- Stat overlays use the Token's unrotated 0-degree geometry and scale with Token dimensions, not viewport zoom.
+- The HP Label displays `Current HP / Max HP` and its bar. It contains no percentage or THP value and stays inside the Token so it does not cover the Token name.
+
+## Player visibility and data
+
+- The GM's browser-local storage is the authoritative source for Combat Stats, scoped by room, scene, and Token.
+- **Show HP Bar to Players** controls whether player clients receive HP current, maximum, and Temporary HP values for the on-token HP Label and THP badge.
+- AC is shared with room participants independently of the HP visibility switch.
+- Therefore, when HP display is enabled, players can read the same on-token HP values and THP badge as the GM; AC is also visible to players. These values are placed in shared Owlbear Scene Metadata and are readable by room participants/extensions. Do not treat this as private player data.
+- Exact stats remain in the GM's local storage as the canonical editable record. They do not automatically sync to another GM browser/device.
 
 ## Install the hosted extension
+
 Add this manifest URL to Owlbear Rodeo:
 
 `https://t0kens.github.io/combat-turn-indicator/manifest.json`
 
-Enable the extension in the room. Each player who joins the room will load the extension in their own browser.
+Enable the extension in the room. Each participant loads the extension in their own browser.
 
 ## Development
+
 ```bash
 npm install
 npm run dev
 ```
+
 Register `http://localhost:5173/manifest.json` as a custom extension in Owlbear Rodeo for local development.
 
-## Build
+## Test and build
+
 ```bash
+npm test
 npm run build
 ```
-The build output is written to `dist/`. GitHub Actions automatically publishes this folder to GitHub Pages when `feature/player-conditions` is updated.
+
+The build output is written to `dist/`. GitHub Actions publishes it to GitHub Pages when the `feature/player-conditions` branch is updated.
 
 ## Notes
+
+- Combat Stats editing is GM-only.
+- Exact editable records are scoped by room, scene, and Token ID in the GM browser's local storage. Clearing browser site data can remove them.
 - Condition editing requires UPDATE permission on the selected Character item.
-- Custom conditions are stored in Scene Metadata and are shared by the room.
-- Active conditions are stored in the selected Character item's Metadata.
-- The condition manager opens from the selected Character's context menu.
-- Token badges are controlled independently for each Character using the “Show Conditions on Token” switch. Hiding a badge does not delete its conditions.
-- The Active Turn corner marker is a local SVG attachment rendered independently by each connected player from shared Scene Metadata. Older shared markers are removed when possible during migration.
-- Replace the example namespace in `src/constants.ts` with a namespace you control before publishing.
+- Custom Conditions and Active Turn state are shared through Scene Metadata; active Conditions are stored in the selected Token's Item Metadata.
+- Prototype-only HP test menus and prototype assets have been removed from the production build. Historical prototype menu registrations and local test overlays are cleaned up by the production extension.

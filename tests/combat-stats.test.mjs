@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   deleteCombatStats,
   getCombatStatsStorageKey,
+  getCombatStatsStoragePrefix,
   getPlayerHpBarPercent,
   getPlayerAcMap,
   getPlayerHpMap,
@@ -29,6 +30,11 @@ test("storage keys are scoped to room, scene, and token", () => {
   const key = getCombatStatsStorageKey(scope);
   assert.notEqual(key, getCombatStatsStorageKey({ ...scope, sceneId: "scene-2" }));
   assert.notEqual(key, getCombatStatsStorageKey({ ...scope, tokenId: "token-2" }));
+  assert.ok(key.startsWith(getCombatStatsStoragePrefix({ roomId: scope.roomId, sceneId: scope.sceneId })));
+  assert.notEqual(
+    getCombatStatsStoragePrefix({ roomId: scope.roomId, sceneId: scope.sceneId }),
+    getCombatStatsStoragePrefix({ roomId: scope.roomId, sceneId: "scene-2" })
+  );
 });
 
 test("valid stats round-trip through local storage", () => {

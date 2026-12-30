@@ -1,34 +1,8 @@
 import OBR from "@owlbear-rodeo/sdk";
-import type { ContextMenuContext, Item } from "@owlbear-rodeo/sdk";
 import { CONTEXT_MENU_ID, ITEM_ACTIVE_KEY, CONDITION_MODAL_ID } from "./constants";
 import { activateTurn, endTurn } from "./turn-state";
-import {
-  showHpDisplayPrototype,
-  showHpAttachmentDiagnostic,
-  showHpHorizontalAttachmentDiagnostic,
-  removeHpDisplayPrototype,
-  showHpLabelStage1Prototype,
-  showHpLabelStage2Prototype
-} from "./hp-display-prototype";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
-
-async function runPrototypeAction(
-  context: ContextMenuContext,
-  label: string,
-  action: (token: Item) => Promise<void>
-): Promise<void> {
-  if (context.items.length !== 1) {
-    OBR.notification.show(`${label}: select exactly one Character token.`, "WARNING");
-    return;
-  }
-  try {
-    await action(context.items[0]);
-  } catch (error) {
-    console.error(`${label} action failed`, error);
-    OBR.notification.show(`${label} failed. Check the extension console.`, "WARNING");
-  }
-}
 
 async function createContextMenu(
   menu: Parameters<typeof OBR.contextMenu.create>[0]
@@ -44,8 +18,8 @@ async function createContextMenu(
 
 export async function registerContextMenu(): Promise<void> {
   // Context-menu registrations can outlive a background reload. Remove every
-  // menu owned by this extension before recreating it, otherwise a duplicate
-  // ID can reject registration and prevent all later menus (including Stage 4).
+  // current and retired menu ID before recreating the production menus, so old
+  // prototype entries cannot remain visible after an extension update.
   const menuIds = [
     CONTEXT_MENU_ID,
     `${CONTEXT_MENU_ID}/manage-conditions`,
@@ -69,7 +43,7 @@ export async function registerContextMenu(): Promise<void> {
     }
   }
 
-  console.info("Registering Combat Turn Indicator context menus", menuIds);
+  console.info("Registering production Combat Turn Indicator context menus");
   await createContextMenu({
     id: CONTEXT_MENU_ID,
     icons: [
@@ -125,7 +99,6 @@ export async function registerContextMenu(): Promise<void> {
     }
   });
 
-
   await createContextMenu({
     id: `${CONTEXT_MENU_ID}/manage-combat-stats`,
     icons: [{
@@ -136,98 +109,6 @@ export async function registerContextMenu(): Promise<void> {
     embed: {
       url: assetUrl("combat-stats.html"),
       height: 260
-    }
-  });
-
-  // Isolated HP display prototype: manual context-menu action only.
-  await createContextMenu({
-    id: `${CONTEXT_MENU_ID}/hp-display-prototype`,
-    icons: [{
-      icon: assetUrl("icons/combat-stats.svg"),
-      label: "Test HP Display Prototype",
-      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
-    }],
-    async onClick(context) {
-      await runPrototypeAction(context, "HP Display Prototype", showHpDisplayPrototype);
-    }
-  });
-
-  // Stage 2: verify native Owlbear attachment behavior independently.
-  await createContextMenu({
-    id: `${CONTEXT_MENU_ID}/hp-attachment-diagnostic`,
-    icons: [{
-      icon: assetUrl("icons/combat-stats.svg"),
-      label: "Test HP Attachment (Stage 2)",
-      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
-    }],
-    async onClick(context) {
-      await runPrototypeAction(context, "Stage 2", showHpAttachmentDiagnostic);
-    }
-  });
-
-  // Stage 3: keep position and scale attachment, but disable inherited rotation.
-  await createContextMenu({
-    id: `${CONTEXT_MENU_ID}/hp-horizontal-attachment-diagnostic`,
-    icons: [{
-      icon: assetUrl("icons/combat-stats.svg"),
-      label: "Test HP Horizontal Attachment (Stage 3)",
-      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
-    }],
-    async onClick(context) {
-      await runPrototypeAction(context, "Stage 3", showHpHorizontalAttachmentDiagnostic);
-    }
-  });
-
-  // Label Stage 1: isolated SDK-default Label test; does not touch production HP bars.
-  await createContextMenu({
-    id: `${CONTEXT_MENU_ID}/hp-label-stage1-prototype`,
-    icons: [{
-      icon: assetUrl("icons/combat-stats.svg"),
-      label: "Test HP Label Prototype (Stage 1)",
-      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
-    }],
-    async onClick(context) {
-      await runPrototypeAction(context, "HP Label Stage 1", showHpLabelStage1Prototype);
-    }
-  });
-
-  // Label Stage 2: explicit dimensions only; production HP bars remain untouched.
-  await createContextMenu({
-    id: `${CONTEXT_MENU_ID}/hp-label-stage2-prototype`,
-    icons: [{
-      icon: assetUrl("icons/combat-stats.svg"),
-      label: "Test HP Label Prototype (Stage 2)",
-      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
-    }],
-    async onClick(context) {
-      await runPrototypeAction(context, "HP Label Stage 2", showHpLabelStage2Prototype);
-    }
-  });
-
-  // Stage 4: reuse the already-visible Stage 3 menu slot to avoid a second
-  // context-menu registration; Stage 3 behavior was already verified.
-  await createContextMenu({
-    id: `${CONTEXT_MENU_ID}/hp-label-stage3-prototype`,
-    icons: [{
-      icon: assetUrl("icons/combat-stats.svg"),
-      label: "Test HP Label Prototype (Stage 4)",
-      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
-    }],
-    embed: {
-      url: assetUrl("hp-prototype.html"),
-      height: 180
-    }
-  });
-
-  await createContextMenu({
-    id: `${CONTEXT_MENU_ID}/remove-hp-display-prototype`,
-    icons: [{
-      icon: assetUrl("icons/combat-stats.svg"),
-      label: "Remove HP Display Prototype",
-      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
-    }],
-    async onClick(context) {
-      await runPrototypeAction(context, "Remove HP Prototype", removeHpDisplayPrototype);
     }
   });
 }

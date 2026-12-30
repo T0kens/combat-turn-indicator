@@ -7,9 +7,8 @@ import {
 } from "./constants";
 import {
   getBrowserLocalStorage,
-  getCombatStatsStorageKey,
+  getCombatStatsStoragePrefix,
   readCombatStats,
-  getPlayerHpBarPercent,
   getPlayerHpMap,
   getPlayerAcMap,
   type CombatStatsScope,
@@ -41,19 +40,11 @@ export async function getPlayerHpBarSetting(): Promise<boolean | null> {
   return typeof value === "boolean" ? value : null;
 }
 
-function sceneStoragePrefix(scope: Omit<CombatStatsScope, "tokenId">): string {
-  return [
-    "com.example.combat-turn-indicator/combat-stats/v1",
-    encodeURIComponent(scope.roomId),
-    encodeURIComponent(scope.sceneId)
-  ].join(":") + ":";
-}
-
 export function buildGmCombatStatsMap(
   storage: StorageLike,
   scope: Omit<CombatStatsScope, "tokenId">
 ): Record<string, CombatStats> {
-  const prefix = sceneStoragePrefix(scope);
+  const prefix = getCombatStatsStoragePrefix(scope);
   const result: Record<string, CombatStats> = {};
   const browserStorage = storage as StorageLike & { length?: number; key?: (index: number) => string | null };
   if (typeof browserStorage.length !== "number" || typeof browserStorage.key !== "function") return result;
@@ -65,21 +56,6 @@ export function buildGmCombatStatsMap(
     if (stats && (stats.hp || stats.ac !== null)) result[tokenId] = stats;
   }
   return result;
-}
-
-export async function publishPlayerHpBarMap(): Promise<void> {
-  if (await OBR.player.getRole() !== "GM") return;
-  const enabled = await getPlayerHpBarSetting();
-  if (enabled !== true) {
-    await OBR.scene.setMetadata({ [PLAYER_HP_BAR_DATA_KEY]: {} });
-    return;
-  }
-  const sceneId = await ensureCombatSceneId();
-  const map = getPlayerHpMap(getBrowserLocalStorage(), {
-    roomId: OBR.room.id,
-    sceneId
-  });
-  await OBR.scene.setMetadata({ [PLAYER_HP_BAR_DATA_KEY]: map });
 }
 
 export async function publishPlayerHpBarForToken(tokenId: string): Promise<void> {
@@ -103,8 +79,8 @@ export async function publishPlayerHpBarForToken(tokenId: string): Promise<void>
   if (hp === null) delete hpMap[tokenId];
   else hpMap[tokenId] = hp;
 
-  // AC is intentionally shared with all room participants, independently of
-  // the HP visibility setting. Player HP values are shared only when enabled.
+  // AC is shared with all room participants independently of the HP setting.
+  // Exact current/max/temp HP values are shared only while player HP display is ON.
   const acMap: Record<string, number> = metadata[PLAYER_AC_DATA_KEY]
     && typeof metadata[PLAYER_AC_DATA_KEY] === "object"
     ? { ...(metadata[PLAYER_AC_DATA_KEY] as Record<string, number>) }
@@ -133,8 +109,4 @@ export async function setPlayerHpBarSetting(show: boolean): Promise<void> {
     [PLAYER_HP_BAR_DATA_KEY]: playerHpBars,
     [PLAYER_AC_DATA_KEY]: playerAcValues
   });
-}
-
-export function getStatsStorage() {
-  return getBrowserLocalStorage();
 }
