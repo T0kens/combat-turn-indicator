@@ -101,24 +101,17 @@ function makeHpLabel(
   tokenCenter: { x: number; y: number },
   tokenWidth: number,
   tokenHeight: number,
-  tokenRotation: number,
   tokenZIndex: number,
   stats: CombatStats
 ): Label {
   const labelWidth = tokenWidth * 0.78;
   const labelHeight = tokenHeight * 0.16;
-  // Use the rotated Token's axis-aligned bottom edge, not a Token-local offset.
-  // This keeps the Label horizontally aligned and directly below the Token
-  // at every rotation angle.
-  const radians = tokenRotation * Math.PI / 180;
-  const rotatedHalfHeight = (
-    Math.abs(Math.sin(radians)) * tokenWidth +
-    Math.abs(Math.cos(radians)) * tokenHeight
-  ) / 2;
+  // Always use the Token's 0-degree reference edge. Rotation must never
+  // change the HP Label's vertical position.
   const gap = tokenHeight * 0.035;
   const position = {
     x: tokenCenter.x,
-    y: tokenCenter.y + rotatedHalfHeight + gap + labelHeight / 2
+    y: tokenCenter.y + tokenHeight / 2 + gap + labelHeight / 2
   };
   const hpPercent = Math.max(0, Math.min(100, (stats.hp!.current / stats.hp!.maximum) * 100));
   const segmentCount = 12;
@@ -373,14 +366,9 @@ async function renderHpBars(): Promise<void> {
       x: tokenCenter.x + offsetX,
       y: tokenCenter.y + offsetY
     });
-    // Bottom edge of the rotated Token's axis-aligned bounds. The HP display
-    // itself remains horizontal; rotation is used only to find the lower edge.
-    const rotationRadians = token.rotation * Math.PI / 180;
-    const rotatedHalfHeight = (
-      Math.abs(Math.sin(rotationRadians)) * tokenWidth +
-      Math.abs(Math.cos(rotationRadians)) * tokenHeight
-    ) / 2;
+    // Fixed 0-degree reference: Token rotation never affects HP display position.
     const belowTokenGap = tokenHeight * 0.035;
+    const referenceHalfHeight = tokenHeight / 2;
 
     const hpPercent = validPercentages.get(tokenId);
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
@@ -406,18 +394,17 @@ async function renderHpBars(): Promise<void> {
       // The Label is unattached, so current scaled Token dimensions are applied once.
       const labelId = displayId(tokenId, "hp-label");
       schedule(makeHpLabel(
-        labelId, tokenCenter, tokenWidth, tokenHeight, token.rotation, token.zIndex, exactStats
+        labelId, tokenCenter, tokenWidth, tokenHeight, token.zIndex, exactStats
       ), true);
     } else if (role !== "GM" && hasHp) {
       // Players receive only the red HP bar; exact HP values remain GM-only.
       const trackId = displayId(tokenId, "hp-track");
       // Center the player HP track horizontally and place it below the
-      // rotated Token bounds, using the same scale-aware geometry as the GM Label.
+      // Token's 0-degree reference edge, independent of its current rotation.
       const trackPosition = {
-        // Shape.position is the top-left anchor. Place the bar fully below
-        // the rotated Token bounds, centered horizontally on the Token.
+        // Shape.position is the top-left anchor; use the unrotated reference edge.
         x: tokenCenter.x - barWidth / 2,
-        y: tokenCenter.y + rotatedHalfHeight + belowTokenGap
+        y: tokenCenter.y + referenceHalfHeight + belowTokenGap
       };
       for (const part of makeRoundedBarParts(
         trackId, token, trackPosition.x, trackPosition.y,
