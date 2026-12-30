@@ -55,7 +55,7 @@ input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px 
 .adjustment-title .card-icon { font-size: 19px; }
 .adjustment-controls { display: flex; min-width: 0; align-items: center; gap: 7px; }
 .adjustment input { flex: 1 1 0; height: 39px; border-color: #76579a; font-size: 16px; }
-.adjustment button { display: flex; flex: 0 0 auto; height: 39px; align-items: center; justify-content: center; gap: 5px; padding: 0 13px; border: 1px solid #a47aef; border-radius: 8px; background: linear-gradient(135deg, #9254e7, #7441ce); color: white; font-size: 17px; font-weight: 800; cursor: pointer; }
+.adjustment button { display: flex; flex: 0 0 auto; height: 39px; align-items: center; justify-content: center; gap: 5px; padding: 0 8px; border: 1px solid #a47aef; border-radius: 8px; background: linear-gradient(135deg, #9254e7, #7441ce); color: white; font-size: 17px; font-weight: 800; cursor: pointer; }
 .adjustment button:hover:not(:disabled) { background: #a064f4; }
 .adjustment button:disabled, .adjustment input:disabled { opacity: .5; cursor: not-allowed; }
 .settings { margin: 14px 16px 0; padding: 10px 4px 12px; border-top: 1px solid #454963; }
@@ -93,7 +93,7 @@ input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px 
   .hp-values { gap: 7px; }
   .field-group { font-size: 10px; }
   .adjustment-controls { gap: 4px; }
-  .adjustment button { padding-inline: 7px; font-size: 14px; }
+  .adjustment button { padding-inline: 4px; font-size: 12px; }
   .settings-options { gap: 10px; }
   .visibility { font-size: 10px; }
 }
@@ -126,8 +126,8 @@ input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px 
   .adjustment-title .card-icon { font-size: 15px; }
   .adjustment-controls { gap: 4px; }
   .adjustment input { font-size: 13px; }
-  .adjustment button { height: 34px; gap: 3px; padding-inline: 7px; font-size: 13px; }
-  .adjustment button span { font-size: 10px; }
+  .adjustment button { height: 34px; gap: 2px; padding-inline: 4px; font-size: 12px; }
+  .adjustment button span { font-size: 9px; }
   .unit-input > span { padding-inline: 7px; font-size: 12px; }
   .settings { margin: 10px 8px 0; padding: 8px 2px 9px; }
   .settings summary { gap: 6px; font-size: 13px; }
