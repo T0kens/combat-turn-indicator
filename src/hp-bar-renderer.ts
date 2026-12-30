@@ -61,6 +61,41 @@ function makeShape(
     .build();
 }
 
+function makeRoundedBarParts(
+  id: string,
+  token: Item,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: string,
+  opacity: number,
+  zOffset: number
+): Shape[] {
+  // Build a capsule from native SHAPE items only. Owlbear's ShapeType has no
+  // rounded-rectangle option, so two circular caps overlap a center rectangle.
+  // For a very short fill, use a horizontal ellipse so the left/right ends
+  // remain rounded without creating negative-width geometry.
+  if (width <= height) {
+    return [makeShape(id, token, x, y, width, height, color, opacity, zOffset, "CIRCLE")];
+  }
+
+  return [
+    makeShape(
+      `${id}-left-cap`, token, x, y,
+      height, height, color, opacity, zOffset, "CIRCLE"
+    ),
+    makeShape(
+      id, token, x + height / 2, y,
+      width - height, height, color, opacity, zOffset
+    ),
+    makeShape(
+      `${id}-right-cap`, token, x + width - height, y,
+      height, height, color, opacity, zOffset, "CIRCLE"
+    )
+  ];
+}
+
 function makeText(
   id: string,
   token: Item,
@@ -275,10 +310,12 @@ async function renderHpBars(): Promise<void> {
     // The badge diameter remains unchanged and still uses the shorter token dimension.
     const HP_BAR_WIDTH_RATIO = 0.78;
     const barWidth = tokenWidth * HP_BAR_WIDTH_RATIO;
-    const barHeight = tokenHeight * 0.075;
+    const baseBarHeight = tokenHeight * 0.075;
+    const barHeight = baseBarHeight * 2;
     const barBottomInset = tokenHeight * 0.035;
     const badgeSize = minDimension * 0.2;
-    const barLocalY = tokenHeight / 2 - barBottomInset - barHeight / 2;
+    // Keep the original HP overlay Y anchor unchanged while doubling its height.
+    const barLocalY = tokenHeight / 2 - barBottomInset - baseBarHeight / 2;
     const badgeGap = badgeSize * 0.175;
     const rightInset = tokenWidth * 0.045;
 
@@ -294,10 +331,12 @@ async function renderHpBars(): Promise<void> {
         x: tokenCenter.x - barWidth / 2,
         y: tokenCenter.y + barLocalY
       };
-      schedule(makeShape(
+      for (const part of makeRoundedBarParts(
         trackId, token, trackPosition.x, trackPosition.y,
         barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
-      ), true);
+      )) {
+        schedule(part, true);
+      }
 
       const percent = hpPercent ?? 0;
       const fillWidth = barWidth * percent / 100;
@@ -309,10 +348,12 @@ async function renderHpBars(): Promise<void> {
           x: trackPosition.x,
           y: trackPosition.y
         };
-        schedule(makeShape(
+        for (const part of makeRoundedBarParts(
           fillId, token, fillPosition.x, fillPosition.y,
           fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
-        ), true);
+        )) {
+          schedule(part, true);
+        }
       }
 
       // Exact HP is GM-only; player clients only receive the percentage used by the fill.
@@ -336,7 +377,7 @@ async function renderHpBars(): Promise<void> {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;
       const firstCenterX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
       const badgeLocalY = hasHp
-        ? barLocalY - barHeight / 2 - badgeSize / 2
+        ? barLocalY - baseBarHeight / 2 - badgeSize / 2
         : tokenHeight / 2 - minDimension * 0.045 - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {
