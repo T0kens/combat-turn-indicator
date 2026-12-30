@@ -4,6 +4,7 @@ import {
   deleteCombatStats,
   getCombatStatsStorageKey,
   getPlayerHpBarPercent,
+  getPlayerAcMap,
   isCombatStats,
   readCombatStats,
   writeCombatStats
@@ -15,7 +16,9 @@ function createStorage() {
     values,
     getItem(key) { return values.has(key) ? values.get(key) : null; },
     setItem(key, value) { values.set(key, value); },
-    removeItem(key) { values.delete(key); }
+    removeItem(key) { values.delete(key); },
+    get length() { return values.size; },
+    key(index) { return [...values.keys()][index] ?? null; }
   };
 }
 
@@ -56,6 +59,17 @@ test("player HP bar exposes only a clamped percentage", () => {
   assert.equal(getPlayerHpBarPercent({ hp: { current: 40, maximum: 30, temporary: 0 }, ac: null }), 100);
   assert.equal(getPlayerHpBarPercent({ hp: { current: 0, maximum: 30, temporary: 0 }, ac: 12 }), 0);
   assert.equal(getPlayerHpBarPercent({ hp: null, ac: 12 }), null);
+});
+
+test("player AC map shares only positive AC values from the current room and scene", () => {
+  const storage = createStorage();
+  writeCombatStats(storage, scope, { hp: null, ac: 18 });
+  writeCombatStats(storage, { ...scope, tokenId: "token-2" }, { hp: null, ac: null });
+  writeCombatStats(storage, { ...scope, sceneId: "scene-2", tokenId: "token-4" }, { hp: null, ac: 20 });
+
+  assert.deepEqual(getPlayerAcMap(storage, { roomId: scope.roomId, sceneId: scope.sceneId }), {
+    "token-1": 18
+  });
 });
 
 test("records can be deleted without affecting other tokens", () => {

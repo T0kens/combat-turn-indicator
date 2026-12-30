@@ -2,13 +2,15 @@ import OBR from "@owlbear-rodeo/sdk";
 import {
   COMBAT_SCENE_ID_KEY,
   PLAYER_HP_BAR_VISIBILITY_KEY,
-  PLAYER_HP_BAR_DATA_KEY
+  PLAYER_HP_BAR_DATA_KEY,
+  PLAYER_AC_DATA_KEY
 } from "./constants";
 import {
   getBrowserLocalStorage,
   getCombatStatsStorageKey,
   readCombatStats,
   getPlayerHpBarPercent,
+  getPlayerAcMap,
   type CombatStatsScope,
   type StorageLike,
   type CombatStats
@@ -102,36 +104,49 @@ export async function publishPlayerHpBarMap(): Promise<void> {
 export async function publishPlayerHpBarForToken(tokenId: string): Promise<void> {
   if (await OBR.player.getRole() !== "GM") return;
   const enabled = await getPlayerHpBarSetting();
+  const sceneId = await ensureCombatSceneId();
+  const scope = { roomId: OBR.room.id, sceneId };
+  const storage = getBrowserLocalStorage();
   const metadata = await OBR.scene.getMetadata();
-  const existing = metadata[PLAYER_HP_BAR_DATA_KEY];
-  const map: Record<string, number> = existing && typeof existing === "object"
-    ? { ...(existing as Record<string, number>) }
+
+  const hpMap: Record<string, number> = metadata[PLAYER_HP_BAR_DATA_KEY]
+    && typeof metadata[PLAYER_HP_BAR_DATA_KEY] === "object"
+    ? { ...(metadata[PLAYER_HP_BAR_DATA_KEY] as Record<string, number>) }
     : {};
-  if (!enabled) {
-    delete map[tokenId];
+  const stats = readCombatStats(storage, { ...scope, tokenId });
+  const percent = enabled ? getPlayerHpBarPercent(stats) : null;
+  if (percent === null) delete hpMap[tokenId];
+  else hpMap[tokenId] = percent;
+
+  // AC is intentionally shared with all room participants, independently of
+  // the HP visibility setting. Only the AC number is published, never exact HP.
+  const acMap: Record<string, number> = metadata[PLAYER_AC_DATA_KEY]
+    && typeof metadata[PLAYER_AC_DATA_KEY] === "object"
+    ? { ...(metadata[PLAYER_AC_DATA_KEY] as Record<string, number>) }
+    : {};
+  if (stats?.ac !== null && stats?.ac !== undefined && Number.isFinite(stats.ac) && stats.ac > 0) {
+    acMap[tokenId] = stats.ac;
   } else {
-    const scope = await getCombatStatsScope(tokenId);
-    const stats = readCombatStats(getBrowserLocalStorage(), scope);
-    const percent = getPlayerHpBarPercent(stats);
-    if (percent === null) delete map[tokenId];
-    else map[tokenId] = percent;
+    delete acMap[tokenId];
   }
-  await OBR.scene.setMetadata({ [PLAYER_HP_BAR_DATA_KEY]: map });
+
+  await OBR.scene.setMetadata({
+    [PLAYER_HP_BAR_DATA_KEY]: hpMap,
+    [PLAYER_AC_DATA_KEY]: acMap
+  });
 }
 
 export async function setPlayerHpBarSetting(show: boolean): Promise<void> {
   if (await OBR.player.getRole() !== "GM") throw new Error("Only the GM can change HP visibility.");
-  let playerHpBars: Record<string, number> = {};
-  if (show) {
-    const sceneId = await ensureCombatSceneId();
-    playerHpBars = buildPlayerHpBarMap(getBrowserLocalStorage(), {
-      roomId: OBR.room.id,
-      sceneId
-    });
-  }
+  const sceneId = await ensureCombatSceneId();
+  const scope = { roomId: OBR.room.id, sceneId };
+  const storage = getBrowserLocalStorage();
+  const playerHpBars = show ? buildPlayerHpBarMap(storage, scope) : {};
+  const playerAcValues = getPlayerAcMap(storage, scope);
   await OBR.scene.setMetadata({
     [PLAYER_HP_BAR_VISIBILITY_KEY]: show,
-    [PLAYER_HP_BAR_DATA_KEY]: playerHpBars
+    [PLAYER_HP_BAR_DATA_KEY]: playerHpBars,
+    [PLAYER_AC_DATA_KEY]: playerAcValues
   });
 }
 

@@ -3,6 +3,7 @@ import type { Image, Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
+  PLAYER_AC_DATA_KEY,
   COMBAT_SCENE_ID_KEY
 } from "./constants";
 import { buildPlayerHpBarMap, buildGmCombatStatsMap } from "./combat-runtime";
@@ -261,7 +262,13 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
 async function renderHpBars(): Promise<void> {
   const [metadata, role] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole()]);
   let percentages: Record<string, unknown> = {};
+  let playerAcValues: Record<string, unknown> = {};
   let gmStats: Record<string, CombatStats> = {};
+
+  const rawAcMap = metadata[PLAYER_AC_DATA_KEY];
+  if (rawAcMap && typeof rawAcMap === "object") {
+    playerAcValues = rawAcMap as Record<string, unknown>;
+  }
 
   if (role === "GM") {
     const sceneId = metadata[COMBAT_SCENE_ID_KEY];
@@ -272,20 +279,26 @@ async function renderHpBars(): Promise<void> {
       gmStats = buildGmCombatStatsMap(storage, scope);
     }
   } else {
-    if (metadata[PLAYER_HP_BAR_VISIBILITY_KEY] !== true) {
-      await removeAllOwnedDisplays();
-      return;
+    // HP visibility is independent from AC visibility. Players may see AC
+    // even when the GM has disabled the player-facing HP bar.
+    if (metadata[PLAYER_HP_BAR_VISIBILITY_KEY] === true) {
+      const rawMap = metadata[PLAYER_HP_BAR_DATA_KEY];
+      percentages = rawMap && typeof rawMap === "object" ? rawMap as Record<string, unknown> : {};
     }
-    const rawMap = metadata[PLAYER_HP_BAR_DATA_KEY];
-    percentages = rawMap && typeof rawMap === "object" ? rawMap as Record<string, unknown> : {};
   }
+
+  const validAcValues = new Map<string, number>(
+    Object.entries(playerAcValues).filter((entry): entry is [string, number] =>
+      typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] > 0
+    )
+  );
 
   const validPercentages = new Map<string, number>(
     Object.entries(percentages).filter((entry): entry is [string, number] =>
       typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] >= 0 && entry[1] <= 100
     )
   );
-  const tokenIds = [...new Set([...validPercentages.keys(), ...Object.keys(gmStats)])];
+  const tokenIds = [...new Set([...validPercentages.keys(), ...validAcValues.keys(), ...Object.keys(gmStats)])];
   const local = await OBR.scene.local.getItems();
   const existing = new Map(local
     .filter(item =>
@@ -371,7 +384,8 @@ async function renderHpBars(): Promise<void> {
     const hpPercent = validPercentages.get(tokenId);
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
     const hasHp = role === "GM" ? !!exactStats?.hp : hpPercent !== undefined;
-    const hasAc = role === "GM" && exactStats?.ac !== null && exactStats?.ac !== undefined;
+    const acValue = role === "GM" ? exactStats?.ac : validAcValues.get(tokenId);
+    const hasAc = acValue !== null && acValue !== undefined;
 
     // Use one fixed base proportion for the HP track. Its rendered dimensions
     // grow/shrink with the Token dimensions; the track itself stays centered.
@@ -433,7 +447,7 @@ async function renderHpBars(): Promise<void> {
 
     const indicators: Array<{ key: "ac"; color: string; value: string }> = [];
     // HP display is limited to Current HP / Max HP and the HP bar; AC remains separate.
-    if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(exactStats?.ac ?? "") });
+    if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(acValue) });
 
     if (indicators.length) {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;

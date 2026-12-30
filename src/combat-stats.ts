@@ -98,6 +98,35 @@ export function getPlayerHpBarPercent(stats: CombatStats | null): number | null 
   return Math.max(0, Math.min(100, (stats.hp.current / stats.hp.maximum) * 100));
 }
 
+/** Returns only valid AC values for the current room and scene. */
+export function getPlayerAcMap(
+  storage: StorageLike,
+  scope: Omit<CombatStatsScope, "tokenId">
+): Record<string, number> {
+  const prefix = [
+    STORAGE_NAMESPACE,
+    encodeURIComponent(scope.roomId),
+    encodeURIComponent(scope.sceneId)
+  ].join(":") + ":";
+  const result: Record<string, number> = {};
+  const browserStorage = storage as StorageLike & {
+    length?: number;
+    key?: (index: number) => string | null;
+  };
+  if (typeof browserStorage.length !== "number" || typeof browserStorage.key !== "function") return result;
+
+  for (let index = 0; index < browserStorage.length; index++) {
+    const key = browserStorage.key(index);
+    if (!key?.startsWith(prefix)) continue;
+    const tokenId = decodeURIComponent(key.slice(prefix.length));
+    const stats = readCombatStats(storage, { ...scope, tokenId });
+    if (stats?.ac !== null && stats?.ac !== undefined && Number.isFinite(stats.ac) && stats.ac > 0) {
+      result[tokenId] = stats.ac;
+    }
+  }
+  return result;
+}
+
 /** Browser storage is intentionally accessed lazily so importing this module is safe in tests. */
 export function getBrowserLocalStorage(): StorageLike {
   if (typeof window === "undefined" || !window.localStorage) {

@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import {TURN_METADATA_KEY,isActiveTurn,type ActiveTurn,ITEM_ACTIVE_KEY,PLAYER_HP_BAR_VISIBILITY_KEY} from "./constants";
+import {TURN_METADATA_KEY,isActiveTurn,type ActiveTurn,ITEM_ACTIVE_KEY,PLAYER_HP_BAR_VISIBILITY_KEY,PLAYER_AC_DATA_KEY} from "./constants";
 import {registerContextMenu} from "./context-menu";
 import {clearTurnIfTokenWasDeleted} from "./turn-state";
 import {syncActiveTurnMarker} from "./active-turn-marker";
@@ -39,8 +39,16 @@ async function sceneReady(ready:boolean){
   return;
  }
  const meta=await OBR.scene.getMetadata();
- if(await OBR.player.getRole()==="GM" && typeof meta[PLAYER_HP_BAR_VISIBILITY_KEY]!=="boolean"){
-  try{await setPlayerHpBarSetting(true);}catch(error){console.warn("Could not initialize player HP-bar visibility",error);}
+ if(await OBR.player.getRole()==="GM" && (
+  typeof meta[PLAYER_HP_BAR_VISIBILITY_KEY]!=="boolean" ||
+  !meta[PLAYER_AC_DATA_KEY]
+  )){
+  try{
+   const showHp = typeof meta[PLAYER_HP_BAR_VISIBILITY_KEY]==="boolean"
+    ? meta[PLAYER_HP_BAR_VISIBILITY_KEY] as boolean
+    : true;
+   await setPlayerHpBarSetting(showHp);
+  }catch(error){console.warn("Could not initialize shared HP/AC data",error);}
  }
  activeTurn=isActiveTurn(meta[TURN_METADATA_KEY])?meta[TURN_METADATA_KEY] as ActiveTurn:null;
  void syncPlayerHpBars();
