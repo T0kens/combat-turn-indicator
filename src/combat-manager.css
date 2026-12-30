@@ -8,10 +8,10 @@ header { display:flex; min-height:13px; align-items:center; justify-content:spac
 .header-meta { display:flex; align-items:center; gap:4px; min-width:0; }
 .status { flex:0 1 auto; max-width:48%; overflow:hidden; padding:1px 4px; border:1px solid #34485b; border-radius:999px; background:#172431; color:var(--muted); font-size:8px; line-height:1.15; text-align:right; text-overflow:ellipsis; white-space:nowrap; }
 .version { color:#71879a; font-size:7px; white-space:nowrap; }
-#combat-stat-grid { display:grid !important; width:100% !important; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr) minmax(0,.9fr) !important; grid-auto-flow:row !important; gap:3px !important; align-items:stretch !important; }
+#combat-stat-grid { display:grid !important; width:100% !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important; grid-auto-flow:row !important; gap:3px !important; align-items:stretch !important; }
 #combat-stat-grid > * { min-width:0 !important; width:auto !important; grid-column:auto !important; }
 .stat { display:flex; min-width:0; min-height:29px; align-items:center; gap:3px; padding:2px 4px; border:1px solid var(--line); border-radius:6px; background:#172431; }
-.stat.hp { border-color:#87434a; background:#35232b; }
+#combat-stat-grid > .stat.hp { grid-column:1 / -1 !important; border-color:#87434a; background:#35232b; }
 .stat.thp { border-color:#287a5a; background:#19342d; }
 .stat.ac { border-color:#2c6b9f; background:#1b3043; }
 .stat.height { border-color:#aeb8c2; background:#303943; }
@@ -37,7 +37,7 @@ input:focus-visible,button:focus-visible { outline:2px solid #dceaf5; outline-of
 .visibility:has(input:disabled) { cursor:not-allowed; opacity:.55; }
 .visibility[hidden] { display:none; }
 @media(max-width:280px) {
-  #combat-stat-grid { grid-template-columns:minmax(0,1.55fr) minmax(0,.95fr) minmax(0,.85fr) !important; gap:2px !important; }
+  #combat-stat-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important; gap:2px !important; }
   .stat { gap:2px; padding-inline:3px; }
   .stat-label { font-size:8px; }
   .utility-row { grid-template-columns:minmax(0,.68fr) minmax(0,1.65fr); }
