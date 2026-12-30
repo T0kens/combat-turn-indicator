@@ -7,7 +7,7 @@ const assetUrl = (path: string) => new URL(path, window.location.href).toString(
 // Owlbear can retain a context-menu page after its menu registration is
 // refreshed. A versioned URL forces the updated production dropdown to load.
 const combatStatsUrl = new URL(assetUrl("combat-stats.html"));
-combatStatsUrl.searchParams.set("v", "0.9.46");
+combatStatsUrl.searchParams.set("v", "0.9.47");
 
 async function createContextMenu(
   menu: Parameters<typeof OBR.contextMenu.create>[0]
