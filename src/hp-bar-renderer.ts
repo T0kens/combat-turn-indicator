@@ -208,7 +208,7 @@ async function renderHpBars(): Promise<void> {
   const replacements = new Set<string>();
   const badgeTextAlignments: Array<{ shapeId: string; textId: string }> = [];
 
-  const schedule = (next: Item) => {
+  const schedule = (next: Item, replaceWhenChanged = false) => {
     wanted.add(next.id);
     const oldItem = existing.get(next.id);
     if (!oldItem) {
@@ -217,7 +217,15 @@ async function renderHpBars(): Promise<void> {
       replacements.add(next.id);
       additions.push(next);
     } else if (needsUpdate(oldItem, next)) {
-      updates.push({ old: oldItem, next });
+      if (replaceWhenChanged) {
+        // Recreate HP overlays when their geometry changes instead of relying
+        // on an in-place position update. This forces Owlbear to rebuild them
+        // from the newly calculated coordinates.
+        replacements.add(next.id);
+        additions.push(next);
+      } else {
+        updates.push({ old: oldItem, next });
+      }
     }
   };
 
@@ -289,7 +297,7 @@ async function renderHpBars(): Promise<void> {
       schedule(makeShape(
         trackId, token, trackPosition.x, trackPosition.y,
         barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
-      ));
+      ), true);
 
       const percent = hpPercent ?? 0;
       const fillWidth = barWidth * percent / 100;
@@ -304,7 +312,7 @@ async function renderHpBars(): Promise<void> {
         schedule(makeShape(
           fillId, token, fillPosition.x, fillPosition.y,
           fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
-        ));
+        ), true);
       }
 
       // Exact HP is GM-only; player clients only receive the percentage used by the fill.
@@ -315,7 +323,7 @@ async function renderHpBars(): Promise<void> {
           hpTextId, token, trackPosition.x, trackPosition.y,
           barWidth, barHeight, barHeight * 0.48,
           `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33
-        ));
+        ), true);
       }
     }
 
