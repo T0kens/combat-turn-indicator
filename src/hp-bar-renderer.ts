@@ -276,11 +276,10 @@ async function renderHpBars(): Promise<void> {
 
     if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
-      // Stage 4's verified geometry uses Token.position as the visual center.
-      // Anchor the HP track and fill to that same center, independently of the
-      // bounds-center anchor used by the THP/AC badges. Keep the existing Y
-      // coordinate and all dimensions unchanged.
-      const hpBarCenterX = token.position.x;
+      // Use the actual measured Token bounds center as the shared anchor for
+      // the HP track, fill, and value text. Keep the existing Y offset and all
+      // dimensions unchanged; only replace the horizontal center reference.
+      const hpBarCenterX = tokenCenter.x;
       const trackPosition = { x: hpBarCenterX, y: tokenCenter.y + barLocalY };
       schedule(makeShape(
         trackId, token, trackPosition.x, trackPosition.y,
