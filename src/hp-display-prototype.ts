@@ -296,13 +296,13 @@ export async function removeHpDisplayPrototype(token: Item): Promise<void> {
 
 
 /**
- * Stage 4B: verify that a second, differently-sized attached shape can render
- * alongside the proven Stage 3 marker. Both use the exact Stage 3 attachment
- * settings and the token origin; only the HP track dimensions/style differ.
+ * Stage 4 diagnostic: test a red shape by itself using the exact geometry and
+ * attachment settings that were visually proven in Stage 3. Only the color
+ * differs, isolating multi-item rendering and custom dimensions from the test.
  */
 export async function showHpLayoutPrototype(token: Item): Promise<void> {
   if (token.layer !== "CHARACTER" || token.type !== "IMAGE") {
-    OBR.notification.show("Stage 4B requires one Character image token.", "WARNING");
+    OBR.notification.show("Stage 4 requires one Character image token.", "WARNING");
     return;
   }
 
@@ -312,16 +312,16 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     !Number.isFinite(bounds.height) || bounds.height <= 0 ||
     !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y)
   ) {
-    OBR.notification.show("Stage 4B stopped: invalid Token geometry.", "WARNING");
+    OBR.notification.show("Stage 4 stopped: invalid Token geometry.", "WARNING");
     return;
   }
 
   await removeDiagnosticsForToken(token.id);
 
-  const baselineId = PREFIX + "stage4-baseline-" + token.id;
-  const baseline: Shape = buildShape()
-    .id(baselineId)
-    .name("HP Layout Stage 4B Baseline Marker")
+  const id = PREFIX + "stage4-red-marker-" + token.id;
+  const marker: Shape = buildShape()
+    .id(id)
+    .name("HP Layout Stage 4 Red Diagnostic Marker")
     .position({ x: token.position.x, y: token.position.y })
     .rotation(0)
     .attachedTo(token.id)
@@ -335,66 +335,49 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .width(Math.max(24, Math.min(80, bounds.width * 0.35)))
     .height(Math.max(16, Math.min(40, bounds.height * 0.35)))
     .shapeType("RECTANGLE")
-    .fillColor("#00d5ff")
+    .fillColor("#d94b4b")
     .fillOpacity(0.9)
     .strokeColor("#ffffff")
     .strokeOpacity(1)
     .strokeWidth(4)
     .build();
 
-  const trackId = PREFIX + "stage4-hp-track-" + token.id;
-  const track: Shape = buildShape()
-    .id(trackId)
-    .name("HP Layout Stage 4B HP Track")
-    .position({ x: token.position.x, y: token.position.y })
-    .rotation(0)
-    .attachedTo(token.id)
-    .disableAttachmentBehavior(["ROTATION"])
-    .layer("ATTACHMENT")
-    .locked(true)
-    .visible(true)
-    .disableHit(true)
-    .disableAutoZIndex(true)
-    .zIndex(token.zIndex + 1001)
-    .width(Math.max(24, bounds.width * 0.8))
-    .height(Math.max(8, bounds.height * 0.1))
-    .shapeType("RECTANGLE")
-    .fillColor("#d94b4b")
-    .fillOpacity(0.9)
-    .strokeOpacity(0)
-    .strokeWidth(0)
-    .build();
-
   try {
-    await OBR.scene.local.addItems([baseline, track]);
-    const added = await OBR.scene.local.getItems([baselineId, trackId]);
-    const found = new Set(added.map(item => item.id));
-    const valid = added.length === 2 && added.every(item =>
-      item.attachedTo === token.id &&
-      item.layer === "ATTACHMENT" &&
-      item.visible === true &&
-      (item.disableAttachmentBehavior ?? []).includes("ROTATION")
-    );
-    console.info("HP Layout Stage 4B diagnostic", {
-      tokenId: token.id,
-      bounds,
-      requested: [baselineId, trackId],
-      returned: added.map(item => ({
-        id: item.id, type: item.type, position: item.position,
-        width: item.type === "SHAPE" ? (item as Shape).width : undefined,
-        height: item.type === "SHAPE" ? (item as Shape).height : undefined,
-        layer: item.layer, attachedTo: item.attachedTo,
-        disableAttachmentBehavior: item.disableAttachmentBehavior
-      })),
-      missing: [baselineId, trackId].filter(id => !found.has(id))
-    });
-    if (!valid) {
-      OBR.notification.show("Stage 4B warning: one or more attached shapes failed data verification.", "WARNING");
+    await OBR.scene.local.addItems([marker]);
+    const added = await OBR.scene.local.getItems([id]);
+    const confirmed = added.find(item => item.id === id);
+    if (!confirmed) {
+      OBR.notification.show("Stage 4 failed: red marker was not found after creation.", "WARNING");
+      console.error("Stage 4 red marker missing after addItems", {
+        id, tokenId: token.id, tokenPosition: token.position, bounds
+      });
       return;
     }
-    OBR.notification.show("Stage 4B added: blue baseline + red HP track. Check both on the Token.", "INFO");
+
+    const verified = confirmed.attachedTo === token.id &&
+      confirmed.layer === "ATTACHMENT" &&
+      confirmed.visible === true &&
+      (confirmed.disableAttachmentBehavior ?? []).includes("ROTATION");
+    console.info("Stage 4 red-only diagnostic", {
+      id: confirmed.id,
+      type: confirmed.type,
+      position: confirmed.position,
+      width: confirmed.type === "SHAPE" ? (confirmed as Shape).width : undefined,
+      height: confirmed.type === "SHAPE" ? (confirmed as Shape).height : undefined,
+      layer: confirmed.layer,
+      attachedTo: confirmed.attachedTo,
+      disableAttachmentBehavior: confirmed.disableAttachmentBehavior ?? [],
+      verified
+    });
+
+    OBR.notification.show(
+      verified
+        ? "Stage 4 red-only marker added. Check whether the red rectangle is visible."
+        : "Stage 4 warning: red marker attachment settings did not match.",
+      verified ? "INFO" : "WARNING"
+    );
   } catch (error) {
-    console.error("HP Layout Stage 4B creation failed", error);
-    OBR.notification.show("Stage 4B failed while adding the HP track. Check the extension console.", "WARNING");
+    console.error("Stage 4 red-only diagnostic failed", error);
+    OBR.notification.show("Stage 4 failed while adding the red marker. Check the extension console.", "WARNING");
   }
 }
