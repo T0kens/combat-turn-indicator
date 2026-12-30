@@ -245,11 +245,14 @@ async function renderHpBars(): Promise<void> {
     if (!Number.isFinite(tokenWidth) || !Number.isFinite(tokenHeight) ||
         tokenWidth <= 0 || tokenHeight <= 0 || minDimension <= 0) continue;
 
-    const rotation = token.rotation * Math.PI / 180;
+    // Experimental: remove Token rotation from overlay positioning.
+    // Overlay dimensions and offsets use the Token's unrotated width/height
+    // and scale only. This isolates whether angle-based positioning causes
+    // distortion after rotating beyond 180 degrees or flipping the image.
     const tokenCenter = token.position;
     const localToWorld = (localX: number, localY: number) => ({
-      x: tokenCenter.x + localX * Math.cos(rotation) - localY * Math.sin(rotation),
-      y: tokenCenter.y + localX * Math.sin(rotation) + localY * Math.cos(rotation)
+      x: tokenCenter.x + localX,
+      y: tokenCenter.y + localY
     });
 
     const hpPercent = validPercentages.get(tokenId);
