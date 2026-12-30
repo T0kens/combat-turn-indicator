@@ -1,5 +1,5 @@
-import OBR, { buildShape } from "@owlbear-rodeo/sdk";
-import type { Image, Item, Shape, Text } from "@owlbear-rodeo/sdk";
+import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
+import type { Image, Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -58,6 +58,42 @@ function makeShape(
     .fillOpacity(opacity)
     .strokeOpacity(0)
     .strokeWidth(0)
+    .build();
+}
+
+function makeRoundedBar(
+  id: string,
+  token: Item,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: string,
+  opacity: number,
+  zOffset: number
+): Label {
+  return buildLabel()
+    .id(id)
+    .name("Combat HP Bar")
+    .position({ x, y })
+    .layer("POINTER")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .zIndex(token.zIndex + zOffset)
+    .plainText("")
+    .width(width)
+    .height(height)
+    .padding(0)
+    .fontSize(1)
+    .fillOpacity(0)
+    .strokeOpacity(0)
+    .backgroundColor(color)
+    .backgroundOpacity(opacity)
+    .cornerRadius(height / 2)
+    .pointerWidth(0)
+    .pointerHeight(0)
     .build();
 }
 
@@ -152,6 +188,13 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
     const oldText = oldItem as Text;
     const nextText = nextItem as Text;
     return JSON.stringify(oldText.text) !== JSON.stringify(nextText.text);
+  }
+
+  if (oldItem.type === "LABEL" && nextItem.type === "LABEL") {
+    const oldLabel = oldItem as Label;
+    const nextLabel = nextItem as Label;
+    return JSON.stringify(oldLabel.text) !== JSON.stringify(nextLabel.text) ||
+      JSON.stringify(oldLabel.style) !== JSON.stringify(nextLabel.style);
   }
 
   return true;
@@ -274,19 +317,21 @@ async function renderHpBars(): Promise<void> {
     // grow/shrink with the Token dimensions; the track itself stays centered.
     // The badge diameter remains unchanged and still uses the shorter token dimension.
     const HP_BAR_WIDTH_RATIO = 0.78;
-    const barWidth = tokenWidth * HP_BAR_WIDTH_RATIO;
-    const barHeight = tokenHeight * 0.075;
+    const baseBarWidth = tokenWidth * HP_BAR_WIDTH_RATIO;
+    const baseBarHeight = tokenHeight * 0.075;
+    const barWidth = baseBarWidth * 2;
+    const barHeight = baseBarHeight * 2;
     const barBottomInset = tokenHeight * 0.035;
     const badgeSize = minDimension * 0.2;
-    const barLocalY = tokenHeight / 2 - barBottomInset - barHeight / 2;
+    // Preserve the previous HP bar top-edge Y coordinate and badge placement.
+    const barLocalY = tokenHeight / 2 - barBottomInset - baseBarHeight / 2;
     const badgeGap = badgeSize * 0.175;
     const rightInset = tokenWidth * 0.045;
 
     if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
-      // Center the HP track horizontally on the actual measured Token bounds.
-      // Preserve its original vertical offset near the Token's lower edge.
-      // Keep all dimensions unchanged.
+      // Center the doubled-width HP track horizontally on the measured Token bounds.
+      // Keep the previous top-edge Y coordinate unchanged.
       const trackPosition = {
         // Shape.position currently aligns with the HP track's left edge.
         // Shift left by half the track width so its visual center matches
@@ -294,7 +339,7 @@ async function renderHpBars(): Promise<void> {
         x: tokenCenter.x - barWidth / 2,
         y: tokenCenter.y + barLocalY
       };
-      schedule(makeShape(
+      schedule(makeRoundedBar(
         trackId, token, trackPosition.x, trackPosition.y,
         barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
       ), true);
@@ -309,7 +354,7 @@ async function renderHpBars(): Promise<void> {
           x: trackPosition.x,
           y: trackPosition.y
         };
-        schedule(makeShape(
+        schedule(makeRoundedBar(
           fillId, token, fillPosition.x, fillPosition.y,
           fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
         ), true);
@@ -321,7 +366,7 @@ async function renderHpBars(): Promise<void> {
         hpTextId = displayId(tokenId, "hp-value");
         schedule(makeText(
           hpTextId, token, trackPosition.x, trackPosition.y,
-          barWidth, barHeight, barHeight * 0.48,
+          barWidth, barHeight, baseBarHeight * 0.48,
           `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33
         ), true);
       }
@@ -336,7 +381,7 @@ async function renderHpBars(): Promise<void> {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;
       const firstCenterX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
       const badgeLocalY = hasHp
-        ? barLocalY - barHeight / 2 - badgeSize / 2
+        ? barLocalY - baseBarHeight / 2 - badgeSize / 2
         : tokenHeight / 2 - minDimension * 0.045 - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {
