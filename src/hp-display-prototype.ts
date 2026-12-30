@@ -437,9 +437,9 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     lastModified: new Date().toISOString(),
     lastModifiedUserId: OBR.player.id,
     zIndex: token.zIndex + 1005,
-    // Compensate for the direct TEXT glyph visual center: the circle stays fixed,
-    // while the value moves slightly up and left to align optically with its center.
-    position: { x: badgeX - badgeSize * 0.06, y: badgeY - badgeSize * 0.06 },
+    // The direct TEXT glyph was visibly below and right of the badge center.
+    // Apply a stronger optical correction; keep the badge itself fixed.
+    position: { x: badgeX - badgeSize * 0.2, y: badgeY - badgeSize * 0.2 },
     rotation: 0,
     scale: { x: 1, y: 1 },
     metadata: {},
