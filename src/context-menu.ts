@@ -1,8 +1,33 @@
 import OBR from "@owlbear-rodeo/sdk";
+import type { ContextMenuContext, Item } from "@owlbear-rodeo/sdk";
 import { CONTEXT_MENU_ID, ITEM_ACTIVE_KEY, CONDITION_MODAL_ID } from "./constants";
 import { activateTurn, endTurn } from "./turn-state";
+import {
+  showHpDisplayPrototype,
+  showHpAttachmentDiagnostic,
+  showHpHorizontalAttachmentDiagnostic,
+  showHpLayoutPrototype,
+  removeHpDisplayPrototype
+} from "./hp-display-prototype";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
+
+async function runPrototypeAction(
+  context: ContextMenuContext,
+  label: string,
+  action: (token: Item) => Promise<void>
+): Promise<void> {
+  if (context.items.length !== 1) {
+    OBR.notification.show(`${label}: select exactly one Character token.`, "WARNING");
+    return;
+  }
+  try {
+    await action(context.items[0]);
+  } catch (error) {
+    console.error(`${label} action failed`, error);
+    OBR.notification.show(`${label} failed. Check the extension console.`, "WARNING");
+  }
+}
 
 async function createContextMenu(
   menu: Parameters<typeof OBR.contextMenu.create>[0]
@@ -119,9 +144,7 @@ export async function registerContextMenu(): Promise<void> {
       filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
     }],
     async onClick(context) {
-      if (context.items.length !== 1) return;
-      const { showHpDisplayPrototype } = await import("./hp-display-prototype");
-      await showHpDisplayPrototype(context.items[0]);
+      await runPrototypeAction(context, "HP Display Prototype", showHpDisplayPrototype);
     }
   });
 
@@ -134,9 +157,7 @@ export async function registerContextMenu(): Promise<void> {
       filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
     }],
     async onClick(context) {
-      if (context.items.length !== 1) return;
-      const { showHpAttachmentDiagnostic } = await import("./hp-display-prototype");
-      await showHpAttachmentDiagnostic(context.items[0]);
+      await runPrototypeAction(context, "Stage 2", showHpAttachmentDiagnostic);
     }
   });
 
@@ -149,9 +170,7 @@ export async function registerContextMenu(): Promise<void> {
       filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
     }],
     async onClick(context) {
-      if (context.items.length !== 1) return;
-      const { showHpHorizontalAttachmentDiagnostic } = await import("./hp-display-prototype");
-      await showHpHorizontalAttachmentDiagnostic(context.items[0]);
+      await runPrototypeAction(context, "Stage 3", showHpHorizontalAttachmentDiagnostic);
     }
   });
 
@@ -164,10 +183,7 @@ export async function registerContextMenu(): Promise<void> {
       filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
     }],
     async onClick(context) {
-      if (context.items.length !== 1) return;
-      // Stage 4I: add a 50% HP fill and centered HP value label to the track.
-      const { showHpLayoutPrototype } = await import("./hp-display-prototype");
-      await showHpLayoutPrototype(context.items[0]);
+      await runPrototypeAction(context, "Stage 4", showHpLayoutPrototype);
     }
   });
 
@@ -179,9 +195,7 @@ export async function registerContextMenu(): Promise<void> {
       filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
     }],
     async onClick(context) {
-      if (context.items.length !== 1) return;
-      const { removeHpDisplayPrototype } = await import("./hp-display-prototype");
-      await removeHpDisplayPrototype(context.items[0]);
+      await runPrototypeAction(context, "Remove HP Prototype", removeHpDisplayPrototype);
     }
   });
 }
