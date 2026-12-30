@@ -404,11 +404,9 @@ async function renderHpBars(): Promise<void> {
     const badgeSize = minDimension * 0.2;
     const badgeGap = badgeSize * 0.175;
     const rightInset = tokenWidth * 0.045;
-    // SHAPE.position is the top-left of its geometry, not its center.
-    // Place the badge's bottom edge above the HP Label's top edge, leaving
-    // a small proportional gap so the circle cannot collide with the Label.
-    const badgeToLabelGap = tokenHeight * 0.025;
-    const badgeRowY = hpLabelTopY - badgeToLabelGap - badgeSize;
+    // Restore the previous badge placement and its proven number alignment.
+    const badgeBottomInset = tokenHeight * 0.02;
+    const badgeRowY = referenceHalfHeight - badgeBottomInset - badgeSize / 2;
 
     if (displayStats?.hp) {
       // GM and players use the exact same HP Label layout. THP is rendered
@@ -432,7 +430,7 @@ async function renderHpBars(): Promise<void> {
       const firstCenterX = tokenWidth / 2 - rightInset - groupWidth + badgeSize / 2;
       const badgeLocalY = hasHp
         ? badgeRowY
-        : tokenHeight / 2 - tokenHeight * 0.02 - badgeSize;
+        : tokenHeight / 2 - badgeBottomInset - badgeSize / 2;
 
       indicators.forEach((indicator, index) => {
         const localX = firstCenterX + index * (badgeSize + badgeGap);
