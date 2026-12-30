@@ -1,7 +1,63 @@
 import OBR, { buildShape } from "@owlbear-rodeo/sdk";
-import type { Item, Shape, Text } from "@owlbear-rodeo/sdk";
+import type { Image, Item, Shape, Text } from "@owlbear-rodeo/sdk";
 
 const PREFIX = "combat-turn-indicator-hp-prototype-";
+
+interface TokenGeometry {
+  width: number;
+  height: number;
+  center: { x: number; y: number };
+  rotation: number;
+  measuredBounds: { width: number; height: number };
+}
+
+/**
+ * Recover the unrotated Token dimensions from its source image and grid DPI.
+ * getItemBounds() is used only as a validation measurement because it returns
+ * an axis-aligned box whose dimensions grow at arbitrary rotation angles.
+ */
+async function getTokenGeometry(token: Item): Promise<TokenGeometry> {
+  if (token.type !== "IMAGE") throw new Error("Selected item is not an image Token.");
+  const image = token as Image;
+  const sceneDpi = await OBR.scene.grid.getDpi();
+  if (!Number.isFinite(image.grid.dpi) || image.grid.dpi <= 0 ||
+      !Number.isFinite(sceneDpi) || sceneDpi <= 0 ||
+      !Number.isFinite(token.scale.x) || !Number.isFinite(token.scale.y)) {
+    throw new Error("Token image DPI, scene DPI, or scale is invalid.");
+  }
+  const width = image.image.width / image.grid.dpi * sceneDpi * Math.abs(token.scale.x);
+  const height = image.image.height / image.grid.dpi * sceneDpi * Math.abs(token.scale.y);
+  const bounds = await OBR.scene.items.getItemBounds([token.id]);
+  const radians = token.rotation * Math.PI / 180;
+  const expectedBoundsWidth = Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians));
+  const expectedBoundsHeight = Math.abs(width * Math.sin(radians)) + Math.abs(height * Math.cos(radians));
+  const tolerance = Math.max(1, Math.max(bounds.width, bounds.height) * 0.025);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 ||
+      Math.abs(bounds.width - expectedBoundsWidth) > tolerance ||
+      Math.abs(bounds.height - expectedBoundsHeight) > tolerance) {
+    throw new Error("Token dimensions could not be validated against Owlbear bounds. Prototype stopped safely.");
+  }
+  return {
+    width,
+    height,
+    center: { x: token.position.x, y: token.position.y },
+    rotation: token.rotation,
+    measuredBounds: { width: bounds.width, height: bounds.height }
+  };
+}
+
+/** Convert a Token-local offset (right/down positive) to a world position. */
+function tokenLocalToWorld(
+  geometry: TokenGeometry,
+  localX: number,
+  localY: number
+): { x: number; y: number } {
+  const radians = geometry.rotation * Math.PI / 180;
+  return {
+    x: geometry.center.x + localX * Math.cos(radians) - localY * Math.sin(radians),
+    y: geometry.center.y + localX * Math.sin(radians) + localY * Math.cos(radians)
+  };
+}
 
 async function removeDiagnosticsForToken(tokenId: string): Promise<void> {
   const localItems = await OBR.scene.local.getItems();
@@ -310,25 +366,46 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
     return;
   }
 
-  const bounds = await OBR.scene.items.getItemBounds([token.id]);
-  if (
-    !Number.isFinite(bounds.width) || bounds.width <= 0 ||
-    !Number.isFinite(bounds.height) || bounds.height <= 0 ||
-    !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y)
-  ) {
-    OBR.notification.show("Stage 4J stopped: invalid Token geometry.", "WARNING");
+  let geometry: TokenGeometry;
+  try {
+    geometry = await getTokenGeometry(token);
+  } catch (error) {
+    console.error("Stage 4M Token geometry validation failed", {
+      tokenId: token.id,
+      rotation: token.rotation,
+      scale: token.scale,
+      error
+    });
+    OBR.notification.show(
+      error instanceof Error ? error.message : "Stage 4M could not validate Token dimensions.",
+      "WARNING"
+    );
     return;
   }
+
+  const tokenWidth = geometry.width;
+  const tokenHeight = geometry.height;
+  const trackWidth = tokenWidth * 0.8;
+  const trackHeight = tokenHeight * 0.1;
+  const barLocalY = tokenHeight / 2 - tokenHeight * 0.035 - trackHeight / 2;
+  const badgeSize = Math.min(tokenWidth, tokenHeight) * 0.2;
+  const badgeLocalX = tokenWidth / 2 - tokenWidth * 0.045 - badgeSize / 2;
+  const badgeLocalY = barLocalY - trackHeight / 2 - badgeSize / 2;
+
+  const centerPosition = tokenLocalToWorld(geometry, 0, 0);
+  const barPosition = tokenLocalToWorld(geometry, 0, barLocalY);
+  const fillPosition = tokenLocalToWorld(geometry, -trackWidth / 4, barLocalY);
+  const badgePosition = tokenLocalToWorld(geometry, badgeLocalX, badgeLocalY);
 
   await removeDiagnosticsForToken(token.id);
 
   // Stage 4J compares direct TEXT rendering against the previous LABEL attempt.
   // The blue reference stays centered; HP track, fill, and text sit near the lower edge.
-  const baselineId = PREFIX + "stage4j-blue-reference-" + token.id;
+  const baselineId = PREFIX + "stage4m-blue-reference-" + token.id;
   const baseline: Shape = buildShape()
     .id(baselineId)
-    .name("HP Layout Stage 4J Blue Reference")
-    .position({ x: token.position.x, y: token.position.y })
+    .name("HP Layout Stage 4M Blue Reference")
+    .position(centerPosition)
     .rotation(0)
     .attachedTo(token.id)
     .disableAttachmentBehavior(["ROTATION"])
@@ -338,8 +415,8 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
     .disableHit(true)
     .disableAutoZIndex(true)
     .zIndex(token.zIndex + 1000)
-    .width(Math.max(24, Math.min(80, bounds.width * 0.35)))
-    .height(Math.max(16, Math.min(40, bounds.height * 0.35)))
+    .width(Math.max(24, Math.min(80, tokenWidth * 0.35)))
+    .height(Math.max(16, Math.min(40, tokenHeight * 0.35)))
     .shapeType("RECTANGLE")
     .fillColor("#00d5ff")
     .fillOpacity(0.9)
@@ -348,14 +425,11 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
     .strokeWidth(4)
     .build();
 
-  const trackWidth = bounds.width * 0.8;
-  const trackHeight = bounds.height * 0.1;
-  const barY = bounds.max.y - bounds.height * 0.035 - trackHeight / 2;
-  const redId = PREFIX + "stage4j-red-hp-track-" + token.id;
+  const redId = PREFIX + "stage4m-red-hp-track-" + token.id;
   const red: Shape = buildShape()
     .id(redId)
     .name("HP Layout Stage 4J Red HP Track")
-    .position({ x: bounds.center.x, y: barY })
+    .position(barPosition)
     .rotation(0)
     .attachedTo(token.id)
     .disableAttachmentBehavior(["ROTATION"])
@@ -376,14 +450,11 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
 
   // 50% HP fill, anchored to the track's left edge.
   const fillWidth = trackWidth * 0.5;
-  const fillId = PREFIX + "stage4j-red-hp-fill-" + token.id;
+  const fillId = PREFIX + "stage4m-red-hp-fill-" + token.id;
   const fill: Shape = buildShape()
     .id(fillId)
     .name("HP Layout Stage 4J Red HP Fill")
-    .position({
-      x: bounds.center.x - trackWidth / 2 + fillWidth / 2,
-      y: barY
-    })
+    .position(fillPosition)
     .rotation(0)
     .attachedTo(token.id)
     .disableAttachmentBehavior(["ROTATION"])
@@ -404,14 +475,9 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
 
   // Stage 4L: add one green THP badge at the upper-right edge of the HP bar.
   // AC is intentionally not added yet; this isolates the THP circle and value.
-  const badgeSize = Math.min(bounds.width, bounds.height) * 0.2;
-  const badgeX = bounds.max.x - bounds.width * 0.045 - badgeSize / 2;
-  const badgeY = barY - trackHeight / 2 - badgeSize / 2;
-  // Use the exact same center coordinates for the THP value and green badge.
-  // No X/Y optical offset is applied in this baseline test.
-  const badgePosition = { x: badgeX, y: badgeY };
-  const thpTextPosition = { x: badgeX, y: badgeY };
-  const thpBadgeId = PREFIX + "stage4l-thp-badge-" + token.id;
+  // The badge and its text share one Token-local center, transformed to world space.
+  const thpTextPosition = badgePosition;
+  const thpBadgeId = PREFIX + "stage4m-thp-badge-" + token.id;
   const thpBadge: Shape = buildShape()
     .id(thpBadgeId)
     .name("HP Layout Stage 4L THP Badge")
@@ -434,7 +500,7 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
     .strokeWidth(0)
     .build();
 
-  const thpTextId = PREFIX + "stage4l-thp-value-" + token.id;
+  const thpTextId = PREFIX + "stage4m-thp-value-" + token.id;
   // Use world-space dimensions derived only from the Token badge size.
   // Native TEXT inherits Token scaling, so no viewport zoom compensation is used.
   const thpText: Text = {
@@ -479,7 +545,7 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
     }
   };
 
-  const hpTextId = PREFIX + "stage4j-hp-value-" + token.id;
+  const hpTextId = PREFIX + "stage4m-hp-value-" + token.id;
   const hpText: Text = {
     id: hpTextId,
     name: "HP Layout Stage 4J Direct Text Value",
@@ -490,7 +556,7 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
     lastModified: new Date().toISOString(),
     lastModifiedUserId: OBR.player.id,
     zIndex: token.zIndex + 1003,
-    position: { x: bounds.center.x, y: barY },
+    position: barPosition,
     rotation: 0,
     scale: { x: 1, y: 1 },
     metadata: {},
@@ -528,7 +594,7 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
     const baselineConfirmed = baselineAdded.find(item => item.id === baselineId);
     if (!baselineConfirmed) {
       OBR.notification.show("Stage 4J failed: blue reference missing after first add.", "WARNING");
-      console.error("Stage 4J blue reference missing", { baselineId, tokenId: token.id, bounds });
+      console.error("Stage 4M blue reference missing", { baselineId, tokenId: token.id, geometry });
       return;
     }
 
@@ -538,7 +604,7 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
     const trackConfirmed = trackAdded.find(item => item.id === redId);
     if (!trackConfirmed) {
       OBR.notification.show("Stage 4J failed: HP track missing after second add.", "WARNING");
-      console.error("Stage 4J HP track missing", { redId, tokenId: token.id, bounds });
+      console.error("Stage 4J HP track missing", { redId, tokenId: token.id, geometry });
       return;
     }
 
@@ -547,7 +613,7 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
     const fillConfirmedAfterAdd = fillAdded.find(item => item.id === fillId);
     if (!fillConfirmedAfterAdd) {
       OBR.notification.show("Stage 4J failed: HP fill missing after third add.", "WARNING");
-      console.error("Stage 4J HP fill missing", { fillId, tokenId: token.id, bounds });
+      console.error("Stage 4J HP fill missing", { fillId, tokenId: token.id, geometry });
       return;
     }
 
@@ -562,7 +628,7 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
     const badgeAdded = await OBR.scene.local.getItems([thpBadgeId]);
     if (!badgeAdded.some(item => item.id === thpBadgeId)) {
       OBR.notification.show("Stage 4L failed: THP circle missing after add.", "WARNING");
-      console.error("Stage 4L THP circle missing", { thpBadgeId, tokenId: token.id, bounds });
+      console.error("Stage 4L THP circle missing", { thpBadgeId, tokenId: token.id, geometry });
       return;
     }
 
@@ -625,9 +691,19 @@ export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<
       blueConfirmed && redConfirmed && fillConfirmed && textConfirmed &&
       thpBadgeConfirmed && thpTextConfirmed
     );
-    console.info("Stage 4L THP badge diagnostic", {
+    console.info("Stage 4M Token-local geometry diagnostic", {
       tokenId: token.id,
-      bounds,
+      geometry,
+      localOffsets: {
+        bar: { x: 0, y: barLocalY },
+        fill: { x: -trackWidth / 4, y: barLocalY },
+        thp: { x: badgeLocalX, y: badgeLocalY }
+      },
+      worldPositions: {
+        bar: barPosition,
+        fill: fillPosition,
+        thp: badgePosition
+      },
       blue: describe(blueConfirmed),
       track: describe(redConfirmed),
       fill: describe(fillConfirmed),
