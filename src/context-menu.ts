@@ -8,8 +8,7 @@ import {
   showHpHorizontalAttachmentDiagnostic,
   removeHpDisplayPrototype,
   showHpLabelStage1Prototype,
-  showHpLabelStage2Prototype,
-  showHpLabelStage3Prototype
+  showHpLabelStage2Prototype
 } from "./hp-display-prototype";
 
 const assetUrl = (path: string) => new URL(path, window.location.href).toString();
@@ -205,22 +204,10 @@ export async function registerContextMenu(): Promise<void> {
     }
   });
 
-  // Label Stage 3: Token-relative dimensions and native Token scale attachment.
+  // Stage 4: reuse the already-visible Stage 3 menu slot to avoid a second
+  // context-menu registration; Stage 3 behavior was already verified.
   await createContextMenu({
     id: `${CONTEXT_MENU_ID}/hp-label-stage3-prototype`,
-    icons: [{
-      icon: assetUrl("icons/combat-stats.svg"),
-      label: "Test HP Label Prototype (Stage 3)",
-      filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
-    }],
-    async onClick(context) {
-      await runPrototypeAction(context, "HP Label Stage 3", showHpLabelStage3Prototype);
-    }
-  });
-
-  // Stage 4: full HP layout prototype using verified horizontal attachment.
-  await createContextMenu({
-    id: CONTEXT_MENU_ID + "/hp-layout-prototype",
     icons: [{
       icon: assetUrl("icons/combat-stats.svg"),
       label: "Test HP Label Prototype (Stage 4)",
@@ -228,7 +215,7 @@ export async function registerContextMenu(): Promise<void> {
     }],
     embed: {
       url: assetUrl("hp-prototype.html"),
-      height: 160
+      height: 180
     }
   });
 
