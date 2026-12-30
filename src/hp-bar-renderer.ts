@@ -293,13 +293,17 @@ async function renderHpBars(): Promise<void> {
     )
   );
 
-  const validPlayerHpValues = new Map<string, { current: number; maximum: number }>();
+  const validPlayerHpValues = new Map<string, { current: number; maximum: number; temporary: number }>();
   for (const [id, value] of Object.entries(playerHpValues)) {
     if (!value || typeof value !== "object") continue;
-    const hp = value as { current?: unknown; maximum?: unknown };
+    const hp = value as { current?: unknown; maximum?: unknown; temporary?: unknown };
+    // Older shared metadata contains current/max only. Keep those players' HP
+    // Labels working and treat the not-yet-published THP value as zero.
+    const temporary = hp.temporary === undefined ? 0 : hp.temporary;
     if (typeof hp.current === "number" && Number.isFinite(hp.current) && hp.current >= 0 &&
-        typeof hp.maximum === "number" && Number.isFinite(hp.maximum) && hp.maximum > 0) {
-      validPlayerHpValues.set(id, { current: hp.current, maximum: hp.maximum });
+        typeof hp.maximum === "number" && Number.isFinite(hp.maximum) && hp.maximum > 0 &&
+        typeof temporary === "number" && Number.isFinite(temporary) && temporary >= 0) {
+      validPlayerHpValues.set(id, { current: hp.current, maximum: hp.maximum, temporary });
     }
   }
   const tokenIds = [...new Set([...validPlayerHpValues.keys(), ...validAcValues.keys(), ...Object.keys(gmStats)])];
@@ -387,7 +391,7 @@ async function renderHpBars(): Promise<void> {
 
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
     const playerHp = validPlayerHpValues.get(tokenId);
-    const displayStats = role === "GM" ? exactStats : playerHp ? { hp: { ...playerHp, temporary: 0 }, ac: null } : undefined;
+    const displayStats = role === "GM" ? exactStats : playerHp ? { hp: { ...playerHp }, ac: null } : undefined;
     const hasHp = !!displayStats?.hp;
     const acValue = role === "GM" ? exactStats?.ac : validAcValues.get(tokenId);
     const hasAc = acValue !== null && acValue !== undefined;
@@ -415,9 +419,12 @@ async function renderHpBars(): Promise<void> {
       ), true);
     }
 
-    const indicators: Array<{ key: "ac"; color: string; value: string }> = [];
-    // HP display is limited to Current HP / Max HP and the HP bar; AC remains separate.
+    const indicators: Array<{ key: "ac" | "thp"; color: string; value: string }> = [];
+    // THP is a separate green badge; it never changes the Current/Max HP Label.
+    // AC remains blue. THP is placed rightmost when both badges are present.
     if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(acValue) });
+    const temporaryHp = displayStats?.hp?.temporary ?? 0;
+    if (temporaryHp > 0) indicators.push({ key: "thp", color: COLORS.temp, value: String(temporaryHp) });
 
     if (indicators.length) {
       const groupWidth = indicators.length * badgeSize + (indicators.length - 1) * badgeGap;

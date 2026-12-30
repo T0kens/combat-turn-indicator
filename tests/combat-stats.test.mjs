@@ -81,12 +81,12 @@ test("records can be deleted without affecting other tokens", () => {
 });
 
 
-test("shared player HP map contains current and maximum HP for identical Label rendering", () => {
+test("shared player HP map contains current, maximum and temporary HP for Token rendering", () => {
   const storage = createStorage();
   writeCombatStats(storage, scope, { hp: { current: 9, maximum: 24, temporary: 6 }, ac: 18 });
   writeCombatStats(storage, { ...scope, tokenId: "token-2" }, { hp: null, ac: 15 });
   writeCombatStats(storage, { ...scope, sceneId: "scene-2" }, { hp: { current: 1, maximum: 5, temporary: 0 }, ac: null });
   assert.deepEqual(getPlayerHpMap(storage, { roomId: scope.roomId, sceneId: scope.sceneId }), {
-    "token-1": { current: 9, maximum: 24 }
+    "token-1": { current: 9, maximum: 24, temporary: 6 }
   });
 });

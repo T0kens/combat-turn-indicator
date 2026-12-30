@@ -90,12 +90,16 @@ export async function publishPlayerHpBarForToken(tokenId: string): Promise<void>
   const storage = getBrowserLocalStorage();
   const metadata = await OBR.scene.getMetadata();
 
-  const hpMap: Record<string, { current: number; maximum: number }> = metadata[PLAYER_HP_BAR_DATA_KEY]
+  const hpMap: Record<string, { current: number; maximum: number; temporary: number }> = metadata[PLAYER_HP_BAR_DATA_KEY]
     && typeof metadata[PLAYER_HP_BAR_DATA_KEY] === "object"
-    ? { ...(metadata[PLAYER_HP_BAR_DATA_KEY] as Record<string, { current: number; maximum: number }>) }
+    ? { ...(metadata[PLAYER_HP_BAR_DATA_KEY] as Record<string, { current: number; maximum: number; temporary: number }>) }
     : {};
   const stats = readCombatStats(storage, { ...scope, tokenId });
-  const hp = enabled && stats?.hp ? { current: stats.hp.current, maximum: stats.hp.maximum } : null;
+  const hp = enabled && stats?.hp ? {
+    current: stats.hp.current,
+    maximum: stats.hp.maximum,
+    temporary: stats.hp.temporary
+  } : null;
   if (hp === null) delete hpMap[tokenId];
   else hpMap[tokenId] = hp;
 
