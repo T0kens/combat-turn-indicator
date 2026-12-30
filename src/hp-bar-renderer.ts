@@ -328,9 +328,16 @@ async function renderHpBars(): Promise<void> {
   const removals = [...existing.keys()].filter(id => !wanted.has(id) || replacements.has(id));
   if (removals.length) await OBR.scene.local.deleteItems(removals);
 
-  for (const { old, next } of updates) {
-    await OBR.scene.local.updateItems([old], drafts => {
-      Object.assign(drafts[0] as unknown as Item, next);
+  // Apply all overlay geometry changes in one Local Scene update. During Token
+  // rotation, THP adds two more moving overlays; updating each item separately
+  // can flood the scene update pipeline and make the rotation handle unresponsive.
+  if (updates.length) {
+    const oldItems = updates.map(({ old }) => old);
+    const nextItems = updates.map(({ next }) => next);
+    await OBR.scene.local.updateItems(oldItems, drafts => {
+      drafts.forEach((draft, index) => {
+        Object.assign(draft as unknown as Item, nextItems[index]);
+      });
     });
   }
   if (additions.length) await OBR.scene.local.addItems(additions);
