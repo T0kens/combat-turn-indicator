@@ -274,7 +274,12 @@ async function renderHpBars(): Promise<void> {
 
     if (hasHp) {
       const trackId = displayId(tokenId, "hp-track");
-      const trackPosition = referenceOffsetToWorld(0, barLocalY);
+      // Stage 4's verified geometry uses Token.position as the visual center.
+      // Anchor the HP track and fill to that same center, independently of the
+      // bounds-center anchor used by the THP/AC badges. Keep the existing Y
+      // coordinate and all dimensions unchanged.
+      const hpBarCenterX = token.position.x;
+      const trackPosition = { x: hpBarCenterX, y: tokenCenter.y + barLocalY };
       schedule(makeShape(
         trackId, token, trackPosition.x, trackPosition.y,
         barWidth, barHeight, COLORS.hpDark, OPACITY.hpTrack, 30
@@ -284,7 +289,10 @@ async function renderHpBars(): Promise<void> {
       const fillWidth = barWidth * percent / 100;
       const fillId = displayId(tokenId, "hp-fill");
       if (fillWidth > 0.001) {
-        const fillPosition = referenceOffsetToWorld(-barWidth / 2 + fillWidth / 2, barLocalY);
+        const fillPosition = {
+          x: hpBarCenterX - barWidth / 2 + fillWidth / 2,
+          y: tokenCenter.y + barLocalY
+        };
         schedule(makeShape(
           fillId, token, fillPosition.x, fillPosition.y,
           fillWidth, barHeight, COLORS.hp, OPACITY.hpFill, 31
