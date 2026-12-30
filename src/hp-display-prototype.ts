@@ -1,5 +1,7 @@
 import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
 import type { Image, Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
+import { getBrowserLocalStorage, readCombatStats } from "./combat-stats";
+import { getCombatStatsScope } from "./combat-runtime";
 
 const PREFIX = "combat-turn-indicator-hp-prototype-";
 
@@ -631,6 +633,146 @@ export async function showHpLabelStage3Prototype(token: Item): Promise<void> {
         : "Label Stage 3 failed. Check the extension console.",
       "WARNING"
     );
+  }
+}
+
+/**
+ * Stage 4: render saved GM HP data as one Token-attached Label.
+ * The bar is a single-line segmented glyph bar because Owlbear Label text has
+ * one shared text color; separate colored fill shapes would no longer be one Label.
+ */
+export async function showHpLabelStage4Prototype(token: Item): Promise<boolean> {
+  if (token.layer !== "CHARACTER" || token.type !== "IMAGE") {
+    OBR.notification.show("HP Label Stage 4 requires one Character image Token.", "WARNING");
+    return false;
+  }
+
+  let geometry: TokenGeometry;
+  try {
+    geometry = await getTokenGeometry(token);
+  } catch (error) {
+    OBR.notification.show(
+      error instanceof Error ? error.message : "HP Label Stage 4 could not validate Token dimensions.",
+      "WARNING"
+    );
+    return false;
+  }
+
+  let stats;
+  try {
+    const scope = await getCombatStatsScope(token.id);
+    stats = readCombatStats(getBrowserLocalStorage(), scope);
+  } catch (error) {
+    console.error("HP Label Stage 4 could not read saved Combat Stats", { tokenId: token.id, error });
+    OBR.notification.show(
+      error instanceof Error ? error.message : "Could not read saved Combat Stats.",
+      "WARNING"
+    );
+    return false;
+  }
+
+  if (!stats?.hp) {
+    OBR.notification.show("No saved HP data for this Token. Enter Current HP and Max HP in Manage Combat Stats first.", "WARNING");
+    return false;
+  }
+
+  const tokenScaleX = Math.abs(token.scale.x);
+  const tokenScaleY = Math.abs(token.scale.y);
+  if (tokenScaleX <= 0 || tokenScaleY <= 0) {
+    OBR.notification.show("HP Label Stage 4 failed: Token scale must be non-zero.", "WARNING");
+    return false;
+  }
+
+  const baseTokenWidth = geometry.width / tokenScaleX;
+  const baseTokenHeight = geometry.height / tokenScaleY;
+  const labelWidth = baseTokenWidth * 0.78;
+  const labelHeight = baseTokenHeight * 0.16;
+  const localY = baseTokenHeight / 2 - labelHeight / 2 - baseTokenHeight * 0.035;
+  const labelPosition = tokenLocalToWorld(geometry, 0, localY);
+
+  const hpPercent = Math.max(0, Math.min(100, (stats.hp.current / stats.hp.maximum) * 100));
+  const segmentCount = 12;
+  const filledSegments = Math.round((hpPercent / 100) * segmentCount);
+  const hpBar = "▰".repeat(filledSegments) + "▱".repeat(segmentCount - filledSegments);
+  const hpValue = `${stats.hp.current} / ${stats.hp.maximum}`;
+  const tempValue = stats.hp.temporary > 0 ? `  +${stats.hp.temporary} THP` : "";
+  const labelText = `${hpValue}${tempValue}\n${hpBar}  ${Math.round(hpPercent)}%`;
+
+  const id = PREFIX + "label-stage4-" + token.id;
+  try {
+    const previous = await OBR.scene.local.getItems([id]);
+    if (previous.some(item => item.id === id)) {
+      await OBR.scene.local.deleteItems([id]);
+    }
+
+    const label: Label = buildLabel()
+      .id(id)
+      .name("HP Label Prototype Stage 4")
+      .position(labelPosition)
+      .attachedTo(token.id)
+      .disableAttachmentBehavior(["ROTATION"])
+      .plainText(labelText)
+      .width(labelWidth)
+      .height(labelHeight)
+      .padding(labelHeight * 0.08)
+      .fontFamily("Roboto")
+      .fontSize(labelHeight * 0.27)
+      .fontWeight(750)
+      .lineHeight(1)
+      .textAlign("CENTER")
+      .textAlignVertical("MIDDLE")
+      .fillColor("#ffffff")
+      .fillOpacity(1)
+      .backgroundColor("#762d36")
+      .backgroundOpacity(0.9)
+      .cornerRadius(labelHeight * 0.18)
+      // Keep Label and Token in the same scene-scale space; never read Viewport Zoom.
+      .minViewScale(1)
+      .maxViewScale(1)
+      .build();
+
+    await OBR.scene.local.addItems([label]);
+    const added = await OBR.scene.local.getItems([id]);
+    const confirmed = added.find(item => item.id === id);
+    if (!confirmed || confirmed.type !== "LABEL") {
+      OBR.notification.show("HP Label Stage 4 failed: Label was not found after adding it.", "WARNING");
+      console.error("HP Label Stage 4 missing after addItems", { id, tokenId: token.id, labelText });
+      return false;
+    }
+
+    const verified = confirmed as Label;
+    const passed = verified.attachedTo === token.id &&
+      !(verified.disableAttachmentBehavior ?? []).includes("SCALE") &&
+      verified.text.plainText === labelText;
+    console.info("HP Label Stage 4 saved HP Label confirmed", {
+      id: verified.id,
+      tokenId: token.id,
+      hp: stats.hp,
+      hpPercent,
+      segments: { filled: filledSegments, total: segmentCount },
+      labelText: verified.text.plainText,
+      width: verified.text.width,
+      height: verified.text.height,
+      attachedTo: verified.attachedTo,
+      disableAttachmentBehavior: verified.disableAttachmentBehavior ?? [],
+      minViewScale: verified.style.minViewScale,
+      maxViewScale: verified.style.maxViewScale,
+      passed
+    });
+    OBR.notification.show(
+      passed
+        ? "HP Label Stage 4 added from saved Combat Stats. Check the Token."
+        : "HP Label Stage 4 warning: Label settings did not match the requested setup.",
+      passed ? "SUCCESS" : "WARNING"
+    );
+    return passed;
+  } catch (error) {
+    console.error("HP Label Stage 4 failed", { tokenId: token.id, error });
+    OBR.notification.show(
+      error instanceof Error ? `HP Label Stage 4 failed: ${error.message}` : "HP Label Stage 4 failed.",
+      "WARNING"
+    );
+    return false;
   }
 }
 

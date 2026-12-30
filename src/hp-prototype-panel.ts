@@ -1,9 +1,8 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { showHpLayoutPrototype } from "./hp-display-prototype";
+import { showHpLabelStage4Prototype } from "./hp-display-prototype";
 import "./hp-prototype-panel.css";
 
 const tokenName = document.getElementById("token-name") as HTMLElement;
-const valueInput = document.getElementById("thp-value") as HTMLInputElement;
 const applyButton = document.getElementById("apply") as HTMLButtonElement;
 const status = document.getElementById("status") as HTMLElement;
 
@@ -37,22 +36,17 @@ async function init(): Promise<void> {
     selectedTokenId = token.id;
     tokenName.textContent = token.name || "Unnamed Token";
     applyButton.disabled = false;
-    setStatus("Enter a THP value, then apply it to the selected Token.");
+    setStatus("Reads the saved HP values from Manage Combat Stats. Refresh after changing HP.");
   });
 
   applyButton.addEventListener("click", async () => {
-    const value = Number(valueInput.value);
     if (!selectedTokenId) {
       setStatus("No Character Token is selected.", true);
       return;
     }
-    if (!Number.isInteger(value) || value < 0 || value > 999) {
-      setStatus("Enter a whole number from 0 to 999.", true);
-      return;
-    }
 
     applyButton.disabled = true;
-    setStatus("Applying prototype…");
+    setStatus("Reading saved HP and creating the Label…");
     try {
       const items = await OBR.scene.items.getItems([selectedTokenId]);
       const token = items.find(item => item.layer === "CHARACTER" && item.type === "IMAGE");
@@ -60,11 +54,16 @@ async function init(): Promise<void> {
         setStatus("The selected Token is no longer available. Reopen this panel.", true);
         return;
       }
-      await showHpLayoutPrototype(token, value);
-      setStatus(`Prototype refreshed with THP ${value}. Check the number inside the green circle.`);
+      const added = await showHpLabelStage4Prototype(token);
+      setStatus(
+        added
+          ? "Label refreshed from saved HP data. Check the Token."
+          : "No Label created. Check the warning and confirm HP is saved in Manage Combat Stats.",
+        !added
+      );
     } catch (error) {
-      console.error("Could not apply THP prototype value", error);
-      setStatus(error instanceof Error ? error.message : "Could not apply THP value.", true);
+      console.error("Could not refresh HP Label prototype", error);
+      setStatus(error instanceof Error ? error.message : "Could not refresh HP Label.", true);
     } finally {
       applyButton.disabled = false;
     }

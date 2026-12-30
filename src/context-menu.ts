@@ -223,7 +223,7 @@ export async function registerContextMenu(): Promise<void> {
     id: CONTEXT_MENU_ID + "/hp-layout-prototype",
     icons: [{
       icon: assetUrl("icons/combat-stats.svg"),
-      label: "Test HP Layout Prototype (Stage 4)",
+      label: "Test HP Label Prototype (Stage 4)",
       filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
     }],
     embed: {

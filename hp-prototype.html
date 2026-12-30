@@ -8,15 +8,14 @@
 <body>
   <main class="prototype-panel">
     <div class="heading">
-      <span class="eyebrow">STAGE 4 · THP ALIGNMENT TEST</span>
+      <span class="eyebrow">STAGE 4 · HP LABEL DATA TEST</span>
       <strong id="token-name">Loading selected Token…</strong>
     </div>
-    <label for="thp-value">Temporary HP value</label>
     <div class="controls">
-      <input id="thp-value" type="number" min="0" max="999" step="1" value="8" inputmode="numeric">
-      <button id="apply" type="button" disabled>Apply to Token</button>
+      <button id="apply" type="button" disabled>Refresh HP Label</button>
     </div>
     <p id="status" role="status">Select one Character Token.</p>
+    <p class="note">Uses saved Current HP, Max HP and Temporary HP from Manage Combat Stats. Test only; production display is unchanged.</p>
   </main>
   <script type="module" src="/src/hp-prototype-panel.ts"></script>
 </body>
