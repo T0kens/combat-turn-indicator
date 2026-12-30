@@ -44,7 +44,7 @@ function makeShape(
     .name("Combat Stat Shape")
     .position({ x, y })
     .attachedTo(token.id)
-    .disableAttachmentBehavior(["ROTATION", "SCALE"])
+    .disableAttachmentBehavior(["ROTATION"])
     .layer("ATTACHMENT")
     .locked(true)
     .visible(true)
@@ -92,7 +92,7 @@ function makeText(
     attachedTo: token.id,
     disableHit: true,
     disableAutoZIndex: true,
-    disableAttachmentBehavior: ["ROTATION", "SCALE"],
+    disableAttachmentBehavior: ["ROTATION"],
     text: {
       plainText: value,
       richText: [{ type: "paragraph", children: [{ text: value }] }],
