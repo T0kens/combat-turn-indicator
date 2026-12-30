@@ -355,13 +355,11 @@ async function renderHpBars(): Promise<void> {
         tokenWidth <= 0 || tokenHeight <= 0 || minDimension <= 0) continue;
 
     // World-space overlay geometry: no Attachment and no Token rotation.
-    // Offsets are already scaled by tokenWidth/tokenHeight below, so this
-    // function only translates the 0-degree reference offsets by Token position.
-    // Use Owlbear's measured Token bounds center as the shared world-space anchor.
-    // The AABB dimensions are deliberately NOT used for overlay sizing because
-    // they change with rotation; only its center is used here.
-    const tokenBounds = await OBR.scene.items.getItemBounds([token.id]);
-    const tokenCenter = tokenBounds.center;
+    // Use the Token's own position as the stable center anchor. getItemBounds()
+    // returns a rotation-dependent axis-aligned bounding box, so its measured
+    // center can introduce small position shifts at intermediate angles.
+    // Item.position remains the same rotation pivot at every angle.
+    const tokenCenter = token.position;
     const referenceOffsetToWorld = (offsetX: number, offsetY: number) => ({
       x: tokenCenter.x + offsetX,
       y: tokenCenter.y + offsetY
