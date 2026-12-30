@@ -406,6 +406,102 @@ export async function showHpLabelStage1Prototype(token: Item): Promise<void> {
   }
 }
 
+/**
+ * Isolated Label Stage 2: set only explicit width and height, scaled from the
+ * Token's unrotated source dimensions. Keep SDK-default style, pointer,
+ * padding, font, layer and unattached behavior unchanged.
+ */
+export async function showHpLabelStage2Prototype(token: Item): Promise<void> {
+  if (token.layer !== "CHARACTER" || token.type !== "IMAGE") {
+    OBR.notification.show("Label Stage 2 requires one Character image token.", "WARNING");
+    return;
+  }
+
+  let geometry: TokenGeometry;
+  try {
+    geometry = await getTokenGeometry(token);
+  } catch (error) {
+    console.error("HP Label Stage 2 could not validate Token dimensions", {
+      tokenId: token.id, error
+    });
+    OBR.notification.show(
+      error instanceof Error ? error.message : "Label Stage 2 could not validate Token dimensions.",
+      "WARNING"
+    );
+    return;
+  }
+
+  const id = PREFIX + "label-stage2-" + token.id;
+  const labelWidth = geometry.width * 0.78;
+  const labelHeight = geometry.height * 0.075;
+  try {
+    const previous = await OBR.scene.local.getItems([id]);
+    if (previous.some(item => item.id === id)) {
+      await OBR.scene.local.deleteItems([id]);
+    }
+
+    const label: Label = buildLabel()
+      .id(id)
+      .name("HP Label Prototype Stage 2")
+      .position({ x: token.position.x, y: token.position.y })
+      .plainText("LABEL TEST")
+      .width(labelWidth)
+      .height(labelHeight)
+      .build();
+
+    await OBR.scene.local.addItems([label]);
+    const added = await OBR.scene.local.getItems([id]);
+    const confirmed = added.find(item => item.id === id);
+
+    if (!confirmed || confirmed.type !== "LABEL") {
+      console.error("HP Label Stage 2: Label missing or wrong type after addItems", {
+        id, tokenId: token.id, requestedWidth: labelWidth,
+        requestedHeight: labelHeight, returned: added
+      });
+      OBR.notification.show(
+        "Label Stage 2 failed: sized Label was not found after adding it. Check the extension console.",
+        "WARNING"
+      );
+      return;
+    }
+
+    const verified = confirmed as Label;
+    const dimensionsMatch =
+      typeof verified.text.width === "number" &&
+      typeof verified.text.height === "number" &&
+      Math.abs(verified.text.width - labelWidth) < 0.01 &&
+      Math.abs(verified.text.height - labelHeight) < 0.01;
+    console.info("HP Label Stage 2 explicit dimensions confirmed", {
+      id: verified.id,
+      type: verified.type,
+      layer: verified.layer,
+      position: verified.position,
+      requestedWidth: labelWidth,
+      requestedHeight: labelHeight,
+      actualWidth: verified.text.width,
+      actualHeight: verified.text.height,
+      dimensionsMatch,
+      style: verified.style
+    });
+    OBR.notification.show(
+      dimensionsMatch
+        ? "Label Stage 2 passed: explicit width and height confirmed. Check the Token."
+        : "Label Stage 2 warning: Label exists, but returned dimensions differ. Check the extension console.",
+      dimensionsMatch ? "SUCCESS" : "WARNING"
+    );
+  } catch (error) {
+    console.error("HP Label Stage 2 failed while adding sized Label", {
+      id, tokenId: token.id, labelWidth, labelHeight, error
+    });
+    OBR.notification.show(
+      error instanceof Error
+        ? `Label Stage 2 failed: ${error.message}`
+        : "Label Stage 2 failed. Check the extension console.",
+      "WARNING"
+    );
+  }
+}
+
 export async function removeHpDisplayPrototype(token: Item): Promise<void> {
   const localItems = await OBR.scene.local.getItems();
   const ids = localItems
