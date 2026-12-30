@@ -408,9 +408,8 @@ async function renderHpBars(): Promise<void> {
     // Reduce both badges uniformly to 75% of their previous diameter.
     const badgeSize = minDimension * 0.15;
     const badgeGap = badgeSize * 0.175;
-    // Move the badges another 1.5x farther from the HP Label:
-    // current gap 0.0375 -> 0.05625 of Token height.
-    const badgeToLabelGap = tokenHeight * 0.05625;
+    // Restore the previously tested edge-to-edge gap above HP Label.
+    const badgeToLabelGap = tokenHeight * 0.0375;
     const rightInset = tokenWidth * 0.045;
     const badgeRowY = hpLabelTopY - badgeToLabelGap - badgeSize / 2;
 
