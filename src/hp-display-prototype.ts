@@ -503,9 +503,10 @@ export async function showHpLabelStage2Prototype(token: Item): Promise<void> {
 }
 
 /**
- * Isolated Label Stage 3: derive all dimensions from Token geometry and attach
- * the Label to the Token so its scale follows Token scaling automatically.
- * No ViewScale values or viewport zoom compensation are applied.
+ * Isolated Label Stage 3: derive dimensions from Token-local geometry and attach
+ * the Label so Token scale inheritance remains enabled. Clamp Label's built-in
+ * screen-space compensation to 1:1 so the scene viewport transforms it normally.
+ * No live viewport scale is read or used in any calculation.
  */
 export async function showHpLabelStage3Prototype(token: Item): Promise<void> {
   if (token.layer !== "CHARACTER" || token.type !== "IMAGE") {
@@ -528,9 +529,10 @@ export async function showHpLabelStage3Prototype(token: Item): Promise<void> {
   }
 
   const id = PREFIX + "label-stage3-" + token.id;
-  // Label is rendered in screen-space, so viewport zoom does not resize it.
-  // Keep its dimensions in the Token's unscaled local size; native attachment
-  // SCALE then applies the Token scale exactly once (including later resizing).
+  // Convert the current Token dimensions back to its unscaled local dimensions.
+  // Native attachment SCALE then applies Token resizing exactly once.
+  // Viewport scale is never read; the Label's screen-space compensation is
+  // neutralized below with fixed 1:1 limits.
   const tokenScaleX = Math.abs(token.scale.x);
   const tokenScaleY = Math.abs(token.scale.y);
   if (tokenScaleX <= 0 || tokenScaleY <= 0) {
@@ -556,6 +558,11 @@ export async function showHpLabelStage3Prototype(token: Item): Promise<void> {
       .plainText("LABEL TEST")
       .width(labelWidth)
       .height(labelHeight)
+      // Owlbear Labels normally counteract viewport zoom to stay screen-sized.
+      // Lock that compensation at 1:1 so the scene zoom affects Label + Token
+      // together, without querying or calculating the current viewport zoom.
+      .minViewScale(1)
+      .maxViewScale(1)
       .build();
 
     await OBR.scene.local.addItems([label]);
@@ -610,7 +617,7 @@ export async function showHpLabelStage3Prototype(token: Item): Promise<void> {
     const setupVerified = dimensionsMatch && attachmentVerified && scaleInheritanceEnabled;
     OBR.notification.show(
       setupVerified
-        ? "Label Stage 3 added: viewport zoom-independent; Token SCALE inheritance enabled. Test both behaviors in the scene."
+        ? "Label Stage 3 added: viewport compensation fixed at 1:1; Token SCALE inheritance enabled. Test scene zoom and Token resizing."
         : "Label Stage 3 warning: dimensions, attachment, or SCALE inheritance did not match. Check the extension console.",
       setupVerified ? "SUCCESS" : "WARNING"
     );
