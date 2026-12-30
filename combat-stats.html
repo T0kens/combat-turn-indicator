@@ -23,6 +23,18 @@
           <span class="slash">/</span>
           <label class="number-field"><span>Max</span><input id="hp-maximum" type="number" min="0.01" step="any" placeholder="—"></label>
         </div>
+        <div class="hp-preview" aria-label="HP preview">
+          <output id="hp-preview-values" class="hp-preview-values">— / —</output>
+          <div
+            id="hp-preview-track"
+            class="hp-preview-track"
+            role="progressbar"
+            aria-label="HP"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          ><div id="hp-preview-fill" class="hp-preview-fill"></div></div>
+        </div>
       </div>
 
       <div class="stat-card temp-card">

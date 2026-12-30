@@ -20,6 +20,9 @@ const maximum = document.getElementById("hp-maximum") as HTMLInputElement;
 const temporary = document.getElementById("hp-temporary") as HTMLInputElement;
 const ac = document.getElementById("ac") as HTMLInputElement;
 const hpEnabled = document.getElementById("hp-enabled") as HTMLInputElement;
+const hpPreviewValues = document.getElementById("hp-preview-values") as HTMLOutputElement;
+const hpPreviewTrack = document.getElementById("hp-preview-track") as HTMLElement;
+const hpPreviewFill = document.getElementById("hp-preview-fill") as HTMLElement;
 const showHpBar = document.getElementById("show-hp-bar") as HTMLInputElement;
 
 let tokenId: string | null = null;
@@ -40,6 +43,31 @@ function setHpInputsEnabled() {
   current.disabled = !hpEnabled.checked;
   maximum.disabled = !hpEnabled.checked;
   temporary.disabled = !hpEnabled.checked;
+  updateHpPreview();
+}
+
+function updateHpPreview() {
+  const hpCurrent = numberOrNull(current);
+  const hpMaximum = numberOrNull(maximum);
+  const valid = hpEnabled.checked
+    && hpCurrent !== null
+    && hpMaximum !== null
+    && Number.isFinite(hpCurrent)
+    && Number.isFinite(hpMaximum)
+    && hpCurrent >= 0
+    && hpMaximum > 0;
+
+  if (!valid) {
+    hpPreviewValues.textContent = "— / —";
+    hpPreviewFill.style.width = "0%";
+    hpPreviewTrack.setAttribute("aria-valuenow", "0");
+    return;
+  }
+
+  const percent = Math.max(0, Math.min(100, (hpCurrent / hpMaximum) * 100));
+  hpPreviewValues.textContent = `${current.value} / ${maximum.value}`;
+  hpPreviewFill.style.width = `${percent}%`;
+  hpPreviewTrack.setAttribute("aria-valuenow", String(Math.round(percent)));
 }
 
 async function saveStats() {
@@ -152,6 +180,9 @@ async function init() {
       };
     })();
 
+    [current, maximum].forEach(input => {
+      input.addEventListener("input", updateHpPreview);
+    });
     [current, maximum, temporary, ac].forEach(input => {
       input.addEventListener("input", scheduleSave);
       input.addEventListener("change", () => void saveStats());
@@ -163,6 +194,7 @@ async function init() {
         maximum.value = "";
         temporary.value = "0";
       }
+      updateHpPreview();
       void saveStats();
     });
     showHpBar.addEventListener("change", () => void saveVisibility());

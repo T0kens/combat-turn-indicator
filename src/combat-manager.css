@@ -28,6 +28,11 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px;ma
 .ac-card .number-field input{border-color:#62a8e066;background:#172b3e}
 .number-field input:focus{border-color:#fff;box-shadow:0 0 0 2px #ffffff24}
 .slash{padding-bottom:8px;color:#ffd4d4;font-size:12px;font-weight:800}
+.hp-preview{display:flex;flex-direction:column;gap:5px;margin-top:9px}
+.hp-preview-values{color:#fff;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.hp-preview-track{width:100%;height:7px;overflow:hidden;border:1px solid #ffffff25;border-radius:999px;background:#17131a}
+.hp-preview-fill{width:0;height:100%;border-radius:inherit;background:var(--hp);transition:width .12s ease-out}
+.hp-card:has(#hp-enabled:not(:checked)) .hp-preview{opacity:.4}
 .visibility-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:8px 10px;border:1px solid #34485b;border-radius:11px;background:#172431}
 .visibility-row strong{display:block;color:#eaf2f8;font-size:10px;font-weight:800}
 .visibility-row small{display:block;margin-top:3px;color:#9eb1c1;font-size:8px;line-height:1.35}
