@@ -303,7 +303,6 @@ async function renderHpBars(): Promise<void> {
     const exactStats = role === "GM" ? gmStats[tokenId] : undefined;
     const hasHp = role === "GM" ? !!exactStats?.hp : hpPercent !== undefined;
     const hasAc = role === "GM" && exactStats?.ac !== null && exactStats?.ac !== undefined;
-    const hasTemp = role === "GM" && !!exactStats?.hp && exactStats.hp.temporary > 0;
 
     // Use one fixed base proportion for the HP track. Its rendered dimensions
     // grow/shrink with the Token dimensions; the track itself stays centered.
@@ -368,9 +367,8 @@ async function renderHpBars(): Promise<void> {
       }
     }
 
-    const indicators: Array<{ key: "ac" | "temp"; color: string; value: string }> = [];
-    // Build from left to right: THP first, AC last (rightmost).
-    if (hasTemp) indicators.push({ key: "temp", color: COLORS.temp, value: String(exactStats?.hp?.temporary ?? "") });
+    const indicators: Array<{ key: "ac"; color: string; value: string }> = [];
+    // HP display is limited to Current HP / Max HP and the HP bar; AC remains separate.
     if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(exactStats?.ac ?? "") });
 
     if (indicators.length) {
