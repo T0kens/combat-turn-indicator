@@ -207,6 +207,7 @@ async function renderHpBars(): Promise<void> {
   const updates: Array<{ old: Item; next: Item }> = [];
   const replacements = new Set<string>();
   const badgeTextAlignments: Array<{ shapeId: string; textId: string }> = [];
+  const hpBarAlignments: Array<{ tokenCenterX: number; trackId: string; fillId?: string; textId?: string }> = [];
 
   const schedule = (next: Item) => {
     wanted.add(next.id);
@@ -306,14 +307,21 @@ async function renderHpBars(): Promise<void> {
       }
 
       // Exact HP is GM-only; player clients only receive the percentage used by the fill.
+      let hpTextId: string | undefined;
       if (role === "GM" && exactStats?.hp) {
-        const textId = displayId(tokenId, "hp-value");
+        hpTextId = displayId(tokenId, "hp-value");
         schedule(makeText(
-          textId, token, trackPosition.x, trackPosition.y,
+          hpTextId, token, trackPosition.x, trackPosition.y,
           barWidth, barHeight, barHeight * 0.48,
           `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33
         ));
       }
+      hpBarAlignments.push({
+        tokenCenterX: tokenCenter.x,
+        trackId,
+        fillId: fillWidth > 0.001 ? fillId : undefined,
+        textId: hpTextId
+      });
     }
 
     const indicators: Array<{ key: "ac" | "temp"; color: string; value: string }> = [];
@@ -366,6 +374,58 @@ async function renderHpBars(): Promise<void> {
     });
   }
   if (additions.length) await OBR.scene.local.addItems(additions);
+
+  // Align the HP track by its measured visual bounds, not by assuming what
+  // Shape.position represents. Correct X only; preserve every item's Y value.
+  if (hpBarAlignments.length) {
+    const hpIds = hpBarAlignments.flatMap(entry =>
+      [entry.trackId, entry.fillId, entry.textId].filter((id): id is string => !!id)
+    );
+    const hpItems = await OBR.scene.local.getItems(hpIds);
+    const hpById = new Map(hpItems.map(item => [item.id, item]));
+    const hpCorrections: Array<{ item: Item; x: number }> = [];
+
+    for (const entry of hpBarAlignments) {
+      const track = hpById.get(entry.trackId);
+      if (!track || track.type !== "SHAPE") continue;
+      const trackShape = track as Shape;
+      const trackBounds = await OBR.scene.local.getItemBounds([entry.trackId]);
+      const trackDeltaX = entry.tokenCenterX - trackBounds.center.x;
+      if (Math.abs(trackDeltaX) > 0.0001) {
+        hpCorrections.push({ item: track, x: trackDeltaX });
+      }
+
+      // Keep the fill's left edge aligned with the track's left edge.
+      if (entry.fillId) {
+        const fill = hpById.get(entry.fillId);
+        if (fill?.type === "SHAPE") {
+          const fillBounds = await OBR.scene.local.getItemBounds([entry.fillId]);
+          const fillShape = fill as Shape;
+          const desiredFillCenterX = entry.tokenCenterX - trackShape.width / 2 + fillShape.width / 2;
+          const deltaX = desiredFillCenterX - fillBounds.center.x;
+          if (Math.abs(deltaX) > 0.0001) hpCorrections.push({ item: fill, x: deltaX });
+        }
+      }
+
+      // Keep the GM's HP text centered on the complete track as well.
+      if (entry.textId) {
+        const hpText = hpById.get(entry.textId);
+        if (hpText?.type === "TEXT") {
+          const textBounds = await OBR.scene.local.getItemBounds([entry.textId]);
+          const deltaX = entry.tokenCenterX - textBounds.center.x;
+          if (Math.abs(deltaX) > 0.0001) hpCorrections.push({ item: hpText, x: deltaX });
+        }
+      }
+    }
+
+    if (hpCorrections.length) {
+      await OBR.scene.local.updateItems(hpCorrections.map(entry => entry.item), drafts => {
+        drafts.forEach((draft, index) => {
+          draft.position = { x: draft.position.x + hpCorrections[index].x, y: draft.position.y };
+        });
+      });
+    }
+  }
 
   // Match the proven Stage 4 method: align each THP/AC number by the actual
   // rendered bounds centers of its circle and text, not by their raw positions.
