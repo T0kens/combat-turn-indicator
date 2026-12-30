@@ -398,6 +398,77 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .strokeWidth(0)
     .build();
 
+  // Stage 4L: add one green THP badge at the upper-right edge of the HP bar.
+  // AC is intentionally not added yet; this isolates the THP circle and value.
+  const badgeSize = Math.min(bounds.width, bounds.height) * 0.2;
+  const badgeX = bounds.max.x - bounds.width * 0.045 - badgeSize / 2;
+  const badgeY = barY - trackHeight / 2 - badgeSize / 2;
+  const thpBadgeId = PREFIX + "stage4l-thp-badge-" + token.id;
+  const thpBadge: Shape = buildShape()
+    .id(thpBadgeId)
+    .name("HP Layout Stage 4L THP Badge")
+    .position({ x: badgeX, y: badgeY })
+    .rotation(0)
+    .attachedTo(token.id)
+    .disableAttachmentBehavior(["ROTATION"])
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .zIndex(token.zIndex + 1004)
+    .width(badgeSize)
+    .height(badgeSize)
+    .shapeType("CIRCLE")
+    .fillColor("#259b68")
+    .fillOpacity(0.78)
+    .strokeOpacity(0)
+    .strokeWidth(0)
+    .build();
+
+  const thpTextId = PREFIX + "stage4l-thp-value-" + token.id;
+  const thpText: Text = {
+    id: thpTextId,
+    name: "HP Layout Stage 4L THP Value",
+    type: "TEXT",
+    visible: true,
+    locked: true,
+    createdUserId: OBR.player.id,
+    lastModified: new Date().toISOString(),
+    lastModifiedUserId: OBR.player.id,
+    zIndex: token.zIndex + 1005,
+    position: { x: badgeX, y: badgeY },
+    rotation: 0,
+    scale: { x: 1, y: 1 },
+    metadata: {},
+    layer: "ATTACHMENT",
+    attachedTo: token.id,
+    disableHit: true,
+    disableAutoZIndex: true,
+    disableAttachmentBehavior: ["ROTATION"],
+    text: {
+      plainText: "8",
+      richText: [{ type: "paragraph", children: [{ text: "8" }] }],
+      type: "PLAIN",
+      width: badgeSize,
+      height: badgeSize,
+      style: {
+        fillColor: "#ffffff",
+        fillOpacity: 1,
+        strokeColor: "#ffffff",
+        strokeOpacity: 0,
+        strokeWidth: 0,
+        textAlign: "CENTER",
+        textAlignVertical: "MIDDLE",
+        fontFamily: "Roboto",
+        fontSize: Math.max(1, badgeSize * 0.48),
+        fontWeight: 850,
+        lineHeight: 1,
+        padding: 0
+      }
+    }
+  };
+
   const hpTextId = PREFIX + "stage4j-hp-value-" + token.id;
   const hpText: Text = {
     id: hpTextId,
@@ -471,11 +542,28 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     }
 
     await OBR.scene.local.addItems([hpText]);
-    const added = await OBR.scene.local.getItems([baselineId, redId, fillId, hpTextId]);
+    const hpTextAdded = await OBR.scene.local.getItems([hpTextId]);
+    if (!hpTextAdded.some(item => item.id === hpTextId)) {
+      OBR.notification.show("Stage 4L failed: HP value text missing before THP test.", "WARNING");
+      return;
+    }
+
+    await OBR.scene.local.addItems([thpBadge]);
+    const badgeAdded = await OBR.scene.local.getItems([thpBadgeId]);
+    if (!badgeAdded.some(item => item.id === thpBadgeId)) {
+      OBR.notification.show("Stage 4L failed: THP circle missing after add.", "WARNING");
+      console.error("Stage 4L THP circle missing", { thpBadgeId, tokenId: token.id, bounds });
+      return;
+    }
+
+    await OBR.scene.local.addItems([thpText]);
+    const added = await OBR.scene.local.getItems([baselineId, redId, fillId, hpTextId, thpBadgeId, thpTextId]);
     const blueConfirmed = added.find(item => item.id === baselineId);
     const redConfirmed = added.find(item => item.id === redId);
     const fillConfirmed = added.find(item => item.id === fillId);
     const textConfirmed = added.find(item => item.id === hpTextId);
+    const thpBadgeConfirmed = added.find(item => item.id === thpBadgeId);
+    const thpTextConfirmed = added.find(item => item.id === thpTextId);
 
     const describe = (item: Item | undefined) => item ? ({
       id: item.id,
@@ -489,24 +577,29 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
       disableAttachmentBehavior: item.disableAttachmentBehavior ?? []
     }) : null;
 
-    const allExist = Boolean(blueConfirmed && redConfirmed && fillConfirmed && textConfirmed);
-    console.info("Stage 4J direct TEXT diagnostic", {
+    const allExist = Boolean(
+      blueConfirmed && redConfirmed && fillConfirmed && textConfirmed &&
+      thpBadgeConfirmed && thpTextConfirmed
+    );
+    console.info("Stage 4L THP badge diagnostic", {
       tokenId: token.id,
       bounds,
-      textRepresentation: "TEXT",
       blue: describe(blueConfirmed),
       track: describe(redConfirmed),
       fill: describe(fillConfirmed),
-      text: describe(textConfirmed),
+      hpText: describe(textConfirmed),
+      thpBadge: describe(thpBadgeConfirmed),
+      thpText: describe(thpTextConfirmed),
       fillPercent: 50,
-      textValue: "37 / 52",
+      hpValue: "37 / 52",
+      thpValue: "8",
       allExist
     });
 
     OBR.notification.show(
       allExist
-        ? "Stage 4J added: HP track + 50% fill + centered 37 / 52 direct TEXT. Check the Token."
-        : "Stage 4J warning: blue " + (blueConfirmed ? "found" : "missing") + ", track " + (redConfirmed ? "found" : "missing") + ", fill " + (fillConfirmed ? "found" : "missing") + ", text " + (textConfirmed ? "found" : "missing") + ". Check the extension console.",
+        ? "Stage 4L added: HP track + fill + HP value + green THP circle and value. Check the Token."
+        : "Stage 4L warning: one or more prototype items are missing. Check the extension console.",
       allExist ? "INFO" : "WARNING"
     );
   } catch (error) {
