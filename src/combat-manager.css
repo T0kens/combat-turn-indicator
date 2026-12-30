@@ -11,6 +11,7 @@
   --hp: #d94b4b;
   --temp: #259b68;
   --ac: #318bd4;
+  --height: #c5cbd2;
 }
 
 html,
@@ -71,7 +72,7 @@ header {
 
 .stats {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.8fr) minmax(0, 0.65fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.72fr) minmax(0, 1fr) minmax(0, 0.62fr);
   gap: 5px;
 }
 
@@ -101,6 +102,20 @@ header {
 .stat.ac {
   border-color: #2c6b9f;
   background: #1b3043;
+}
+
+.stat.height {
+  border-color: #aeb8c2;
+  background: #303943;
+}
+
+.height .stat-label {
+  color: #dce2e8;
+  font-size: 9px;
+}
+
+.height input {
+  border-color: #aeb8c266;
 }
 
 .stat-label {

@@ -519,3 +519,16 @@ The current production implementation supersedes earlier local-only editing note
 - Signed adjustment input accepts values such as `-12` and `+12`. Negative values consume THP first, then current HP, with current HP floored at zero. Positive values heal current HP up to maximum and do not change THP.
 - GM and player renderers read the shared canonical map so edits appear consistently. Player-facing HP labels/THP still obey the existing HP visibility setting; AC remains independently published.
 - **Security limitation:** Owlbear SDK 3.1.0 does not expose a server-enforced Scene Metadata write permission. The GM setting gates the supported Extension UI and save path, but a technically capable client could write Scene Metadata directly. Do not describe this as tamper-proof authorization.
+
+
+## 17. Height Stat Badge — Version 0.9.36
+
+The production **Manage Combat Stats** editor adds Height in feet (ft):
+
+- Height is an optional positive finite number; blank means no Height badge. Existing records without a `height` field remain valid and compatible.
+- Height is stored in the shared `PLAYER_COMBAT_STATS_DATA_KEY` record alongside HP and AC.
+- Player-facing Height values are published separately through `PLAYER_HEIGHT_DATA_KEY`, independently of HP-bar visibility.
+- The on-Token badge uses a light-gray circular frame and displays the feet value. Badge order is Height, THP, AC from left to right, right-aligned as a group. If THP is absent, Height remains immediately left of AC.
+- The Height input follows the existing GM/player editing permission. GM can always edit; players can edit when the GM allows HP / THP / AC / Height editing.
+- The existing HP Label and previously approved THP/AC geometry and text-centering routines must remain unchanged.
+- Visual alignment and readability, especially fractional feet values and small Tokens, require live Owlbear verification.

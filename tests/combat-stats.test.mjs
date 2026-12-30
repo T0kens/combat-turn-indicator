@@ -40,7 +40,7 @@ test("storage keys are scoped to room, scene, and token", () => {
 
 test("valid stats round-trip through local storage", () => {
   const storage = createStorage();
-  const stats = { hp: { current: 17, maximum: 24, temporary: 5 }, ac: 16 };
+  const stats = { hp: { current: 17, maximum: 24, temporary: 5 }, ac: 16, height: 5 };
   writeCombatStats(storage, scope, stats);
   assert.deepEqual(readCombatStats(storage, scope), stats);
   const zeroAcStats = { hp: null, ac: 0 };
@@ -57,6 +57,9 @@ test("invalid or corrupted records are not returned", () => {
   assert.equal(isCombatStats({ hp: null, ac: Infinity }), false);
   assert.equal(isCombatStats({ hp: null, ac: -1 }), false);
   assert.equal(isCombatStats({ hp: null, ac: 0 }), true);
+  assert.equal(isCombatStats({ hp: null, ac: 0, height: 5 }), true);
+  assert.equal(isCombatStats({ hp: null, ac: 0, height: 0 }), false);
+  assert.equal(isCombatStats({ hp: null, ac: 0, height: -2 }), false);
 });
 
 test("invalid stats cannot be written", () => {
@@ -76,9 +79,9 @@ test("player HP bar exposes only a clamped percentage", () => {
 
 test("player AC map shares zero and positive AC values from the current room and scene", () => {
   const storage = createStorage();
-  writeCombatStats(storage, scope, { hp: null, ac: 18 });
-  writeCombatStats(storage, { ...scope, tokenId: "token-2" }, { hp: null, ac: 0 });
-  writeCombatStats(storage, { ...scope, tokenId: "token-3" }, { hp: null, ac: null });
+  writeCombatStats(storage, scope, { hp: null, ac: 18, height: 5 });
+  writeCombatStats(storage, { ...scope, tokenId: "token-2" }, { hp: null, ac: 0, height: null });
+  writeCombatStats(storage, { ...scope, tokenId: "token-3" }, { hp: null, ac: null, height: 6.5 });
   writeCombatStats(storage, { ...scope, sceneId: "scene-2", tokenId: "token-4" }, { hp: null, ac: 20 });
 
   assert.deepEqual(getPlayerAcMap(storage, { roomId: scope.roomId, sceneId: scope.sceneId }), {

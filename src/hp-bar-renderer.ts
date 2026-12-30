@@ -3,7 +3,8 @@ import type { Image, Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
-  PLAYER_AC_DATA_KEY
+  PLAYER_AC_DATA_KEY,
+  PLAYER_HEIGHT_DATA_KEY
 } from "./constants";
 import { getSharedCombatStatsMap } from "./combat-runtime";
 import type { CombatStats } from "./combat-stats";
@@ -19,6 +20,7 @@ const COLORS = {
   hpDark: "#762d36",
   temp: "#259b68",
   ac: "#318bd4",
+  height: "#c5cbd2",
   text: "#ffffff"
 };
 const OPACITY = {
@@ -225,11 +227,16 @@ async function renderHpBars(): Promise<void> {
   const [metadata, role] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole()]);
   let playerHpValues: Record<string, unknown> = {};
   let playerAcValues: Record<string, unknown> = {};
+  let playerHeightValues: Record<string, unknown> = {};
   let gmStats: Record<string, CombatStats> = {};
 
   const rawAcMap = metadata[PLAYER_AC_DATA_KEY];
   if (rawAcMap && typeof rawAcMap === "object") {
     playerAcValues = rawAcMap as Record<string, unknown>;
+  }
+  const rawHeightMap = metadata[PLAYER_HEIGHT_DATA_KEY];
+  if (rawHeightMap && typeof rawHeightMap === "object") {
+    playerHeightValues = rawHeightMap as Record<string, unknown>;
   }
 
   if (role === "GM") {
@@ -251,6 +258,12 @@ async function renderHpBars(): Promise<void> {
     )
   );
 
+  const validHeightValues = new Map<string, number>(
+    Object.entries(role === "GM" ? Object.fromEntries(Object.entries(gmStats).map(([id, stats]) => [id, stats.height])) : playerHeightValues).filter((entry): entry is [string, number] =>
+      typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] > 0
+    )
+  );
+
   const validPlayerHpValues = new Map<string, { current: number; maximum: number; temporary: number }>();
   for (const [id, value] of Object.entries(playerHpValues)) {
     if (!value || typeof value !== "object") continue;
@@ -264,7 +277,7 @@ async function renderHpBars(): Promise<void> {
       validPlayerHpValues.set(id, { current: hp.current, maximum: hp.maximum, temporary });
     }
   }
-  const tokenIds = [...new Set([...validPlayerHpValues.keys(), ...validAcValues.keys(), ...Object.keys(gmStats)])];
+  const tokenIds = [...new Set([...validPlayerHpValues.keys(), ...validAcValues.keys(), ...validHeightValues.keys(), ...Object.keys(gmStats)])];
   const local = await OBR.scene.local.getItems();
   const existing = new Map(local
     .filter(item =>
@@ -352,6 +365,8 @@ async function renderHpBars(): Promise<void> {
     const hasHp = !!displayStats?.hp;
     const acValue = role === "GM" ? exactStats?.ac : validAcValues.get(tokenId);
     const hasAc = acValue !== null && acValue !== undefined;
+    const heightValue = role === "GM" ? exactStats?.height : validHeightValues.get(tokenId);
+    const hasHeight = typeof heightValue === "number" && Number.isFinite(heightValue) && heightValue > 0;
 
     // HP Label sits inside the Token with a small inset from its 0-degree
     // bottom edge. Place the badge row above the Label using edge-to-edge
@@ -376,11 +391,12 @@ async function renderHpBars(): Promise<void> {
       ), true);
     }
 
-    const indicators: Array<{ key: "ac" | "thp"; color: string; value: string }> = [];
+    const indicators: Array<{ key: "height" | "thp" | "ac"; color: string; value: string }> = [];
     // AC and THP occupy the same right-aligned row above the HP Label.
     // AC remains blue; THP is green and appears only when its value is positive.
     const temporaryHp = displayStats?.hp?.temporary ?? 0;
     // Right-aligned row: THP is always the left badge and AC the right badge.
+    if (hasHeight) indicators.push({ key: "height", color: COLORS.height, value: `${heightValue}′` });
     if (temporaryHp > 0) indicators.push({ key: "thp", color: COLORS.temp, value: String(temporaryHp) });
     if (hasAc) indicators.push({ key: "ac", color: COLORS.ac, value: String(acValue) });
 
@@ -430,7 +446,7 @@ async function renderHpBars(): Promise<void> {
   }
   if (additions.length) await OBR.scene.local.addItems(additions);
 
-  // Align each THP/AC number by the actual
+  // Align each Height/THP/AC number by the actual
   // rendered bounds centers of its circle and text, not by their raw positions.
   if (badgeTextAlignments.length) {
     const textIds = badgeTextAlignments.map(pair => pair.textId);

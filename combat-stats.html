@@ -25,6 +25,10 @@
         <span class="stat-label">THP</span>
         <input id="hp-temporary" type="number" min="0" step="any" placeholder="—">
       </label>
+      <label class="stat height" for="height">
+        <span class="stat-label">Height (ft)</span>
+        <input id="height" type="number" min="0.01" step="any" placeholder="—">
+      </label>
       <label class="stat ac" for="ac">
         <span class="stat-label">AC</span>
         <input id="ac" type="number" min="0" step="any" placeholder="—">
@@ -41,8 +45,8 @@
       <input id="show-hp-bar" type="checkbox" checked aria-label="Show HP bar to players">
     </label>
     <label class="visibility">
-      <span>Allow players to edit HP / THP / AC</span>
-      <input id="allow-player-edit" type="checkbox" checked aria-label="Allow players to edit combat stats">
+      <span>Allow players to edit HP / THP / AC / Height</span>
+      <input id="allow-player-edit" type="checkbox" checked aria-label="Allow players to edit HP, THP, AC and height">
     </label>
   </main>
   <script type="module" src="/src/combat-stats-manager.ts"></script>

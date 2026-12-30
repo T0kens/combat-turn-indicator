@@ -18,6 +18,7 @@ const current = document.getElementById("hp-current") as HTMLInputElement;
 const maximum = document.getElementById("hp-maximum") as HTMLInputElement;
 const temporary = document.getElementById("hp-temporary") as HTMLInputElement;
 const ac = document.getElementById("ac") as HTMLInputElement;
+const height = document.getElementById("height") as HTMLInputElement;
 const showHpBar = document.getElementById("show-hp-bar") as HTMLInputElement;
 const allowPlayerEdit = document.getElementById("allow-player-edit") as HTMLInputElement;
 const hpAdjustment = document.getElementById("hp-adjustment") as HTMLInputElement;
@@ -37,13 +38,14 @@ function setStatus(message: string, error = false) {
   status.style.color = error ? "#ff9b9b" : "#9aafc1";
 }
 function populate(stats: CombatStats | undefined) {
-  current.value = ""; maximum.value = ""; temporary.value = ""; ac.value = "";
+  current.value = ""; maximum.value = ""; temporary.value = ""; ac.value = ""; height.value = "";
   if (stats?.hp) {
     current.value = String(stats.hp.current);
     maximum.value = String(stats.hp.maximum);
     if (stats.hp.temporary > 0) temporary.value = String(stats.hp.temporary);
   }
   if (stats?.ac !== null && stats?.ac !== undefined) ac.value = String(stats.ac);
+  if (stats?.height !== null && stats?.height !== undefined) height.value = String(stats.height);
 }
 async function saveStats() {
   if (!tokenId) return;
@@ -52,12 +54,14 @@ async function saveStats() {
   const hpMaximum = numberOrNull(maximum);
   const hpTemporary = numberOrNull(temporary) ?? 0;
   const armorClass = numberOrNull(ac);
+  const tokenHeight = numberOrNull(height);
   const hasAnyHp = hpCurrent !== null || hpMaximum !== null || hpTemporary > 0;
   if (hasAnyHp && (hpCurrent === null || hpMaximum === null || !Number.isFinite(hpCurrent) || !Number.isFinite(hpMaximum) || !Number.isFinite(hpTemporary) || hpCurrent < 0 || hpMaximum <= 0 || hpTemporary < 0)) {
     setStatus("Check HP values", true); return;
   }
   if (armorClass !== null && (!Number.isFinite(armorClass) || armorClass < 0)) { setStatus("AC must be zero or greater, or blank", true); return; }
-  const stats: CombatStats = { hp: hasAnyHp ? { current: hpCurrent as number, maximum: hpMaximum as number, temporary: hpTemporary } : null, ac: armorClass };
+  if (tokenHeight !== null && (!Number.isFinite(tokenHeight) || tokenHeight <= 0)) { setStatus("Height must be greater than zero feet, or blank", true); return; }
+  const stats: CombatStats = { hp: hasAnyHp ? { current: hpCurrent as number, maximum: hpMaximum as number, temporary: hpTemporary } : null, ac: armorClass, height: tokenHeight };
   saving = saving.then(async () => {
     await saveSharedCombatStats(tokenId as string, stats);
     window.dispatchEvent(new CustomEvent("combat-turn-indicator:stats-updated", { detail: { tokenId } }));
@@ -119,14 +123,14 @@ async function init() {
         showHpBar.closest("label")?.setAttribute("hidden", "true");
         allowPlayerEdit.closest("label")?.setAttribute("hidden", "true");
         const allowed = await getPlayerCombatStatsEditSetting();
-        if (!allowed) { setStatus("Editing disabled by GM"); document.querySelectorAll("#hp-current,#hp-maximum,#hp-temporary,#ac,#hp-adjustment,#apply-adjustment").forEach(node => (node as HTMLInputElement).disabled = true); }
+        if (!allowed) { setStatus("Editing disabled by GM"); document.querySelectorAll("#hp-current,#hp-maximum,#hp-temporary,#ac,#height,#hp-adjustment,#apply-adjustment").forEach(node => (node as HTMLInputElement).disabled = true); }
       }
       setStatus(isGm ? "GM · Auto-save" : "Player editing");
     } catch (error) { setStatus(error instanceof Error ? error.message : "Could not load stats", true); return; }
 
     let timeout = 0;
     const scheduleSave = () => { window.clearTimeout(timeout); timeout = window.setTimeout(() => void saveStats(), 220); };
-    [current, maximum, temporary, ac].forEach(input => { input.addEventListener("input", scheduleSave); input.addEventListener("change", () => void saveStats()); });
+    [current, maximum, temporary, ac, height].forEach(input => { input.addEventListener("input", scheduleSave); input.addEventListener("change", () => void saveStats()); });
     showHpBar.addEventListener("change", async () => {
       showHpBar.disabled = true;
       try { await setPlayerHpBarSetting(showHpBar.checked); setStatus(showHpBar.checked ? "Players see HP bar" : "HP bar hidden from players"); }

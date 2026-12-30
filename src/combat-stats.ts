@@ -22,6 +22,7 @@ export function applyHpAdjustment(hp: HPData, amount: number): HPData {
 export interface CombatStats {
   hp: HPData | null;
   ac: number | null;
+  height?: number | null;
 }
 
 export interface CombatStatsScope {
@@ -85,7 +86,9 @@ export function isCombatStats(value: unknown): value is CombatStats {
   const validHp = stats.hp === null || isHPData(stats.hp);
   const validAc = stats.ac === null
     || (typeof stats.ac === "number" && Number.isFinite(stats.ac) && stats.ac >= 0);
-  return validHp && validAc;
+  const validHeight = stats.height === undefined || stats.height === null
+    || (typeof stats.height === "number" && Number.isFinite(stats.height) && stats.height > 0);
+  return validHp && validAc && validHeight;
 }
 
 export function readCombatStats(
@@ -109,7 +112,7 @@ export function writeCombatStats(
   stats: CombatStats
 ): void {
   if (!isCombatStats(stats)) {
-    throw new TypeError("Invalid Combat Stats: HP and AC values must be valid finite numbers");
+    throw new TypeError("Invalid Combat Stats: HP, AC, and height values must be valid finite numbers");
   }
   storage.setItem(getCombatStatsStorageKey(scope), JSON.stringify(stats));
 }

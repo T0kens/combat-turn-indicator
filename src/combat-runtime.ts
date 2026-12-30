@@ -4,6 +4,7 @@ import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
   PLAYER_AC_DATA_KEY,
+  PLAYER_HEIGHT_DATA_KEY,
   PLAYER_COMBAT_STATS_DATA_KEY,
   PLAYER_COMBAT_STATS_EDIT_KEY
 } from "./constants";
@@ -66,7 +67,8 @@ export async function getSharedCombatStatsMap(): Promise<Record<string, CombatSt
       Number.isFinite(candidate.hp.temporary) && candidate.hp.temporary >= 0
     );
     const validAc = candidate.ac === null || (typeof candidate.ac === "number" && Number.isFinite(candidate.ac) && candidate.ac >= 0);
-    if (validHp && validAc) result[tokenId] = candidate;
+    const validHeight = candidate.height === undefined || candidate.height === null || (typeof candidate.height === "number" && Number.isFinite(candidate.height) && candidate.height > 0);
+    if (validHp && validAc && validHeight) result[tokenId] = candidate;
   }
   return result;
 }
@@ -99,7 +101,7 @@ export function buildGmCombatStatsMap(
     if (!key?.startsWith(prefix)) continue;
     const tokenId = decodeURIComponent(key.slice(prefix.length));
     const stats = readCombatStats(storage, { ...scope, tokenId });
-    if (stats && (stats.hp || stats.ac !== null)) result[tokenId] = stats;
+    if (stats && (stats.hp || stats.ac !== null || (stats.height !== undefined && stats.height !== null))) result[tokenId] = stats;
   }
   return result;
 }
@@ -141,7 +143,13 @@ export async function publishPlayerHpBarForToken(tokenId: string): Promise<void>
     : {};
   if (stats?.ac !== null && stats?.ac !== undefined && Number.isFinite(stats.ac) && stats.ac >= 0) acMap[tokenId] = stats.ac;
   else delete acMap[tokenId];
-  await OBR.scene.setMetadata({ [PLAYER_HP_BAR_DATA_KEY]: hpMap, [PLAYER_AC_DATA_KEY]: acMap });
+  const heightMap: Record<string, number> = metadata[PLAYER_HEIGHT_DATA_KEY]
+    && typeof metadata[PLAYER_HEIGHT_DATA_KEY] === "object"
+    ? { ...(metadata[PLAYER_HEIGHT_DATA_KEY] as Record<string, number>) }
+    : {};
+  if (stats?.height !== null && stats?.height !== undefined && Number.isFinite(stats.height) && stats.height > 0) heightMap[tokenId] = stats.height;
+  else delete heightMap[tokenId];
+  await OBR.scene.setMetadata({ [PLAYER_HP_BAR_DATA_KEY]: hpMap, [PLAYER_AC_DATA_KEY]: acMap, [PLAYER_HEIGHT_DATA_KEY]: heightMap });
 }
 
 export async function setPlayerHpBarSetting(show: boolean): Promise<void> {
@@ -149,13 +157,16 @@ export async function setPlayerHpBarSetting(show: boolean): Promise<void> {
   const statsMap = await getSharedCombatStatsMap();
   const playerHpBars: Record<string, { current: number; maximum: number; temporary: number }> = {};
   const playerAcValues: Record<string, number> = {};
+  const playerHeightValues: Record<string, number> = {};
   for (const [tokenId, stats] of Object.entries(statsMap)) {
     if (show && stats.hp) playerHpBars[tokenId] = { ...stats.hp };
     if (stats.ac !== null) playerAcValues[tokenId] = stats.ac;
+    if (stats.height !== undefined && stats.height !== null) playerHeightValues[tokenId] = stats.height;
   }
   await OBR.scene.setMetadata({
     [PLAYER_HP_BAR_VISIBILITY_KEY]: show,
     [PLAYER_HP_BAR_DATA_KEY]: playerHpBars,
-    [PLAYER_AC_DATA_KEY]: playerAcValues
+    [PLAYER_AC_DATA_KEY]: playerAcValues,
+    [PLAYER_HEIGHT_DATA_KEY]: playerHeightValues
   });
 }
