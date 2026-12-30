@@ -300,7 +300,11 @@ export async function removeHpDisplayPrototype(token: Item): Promise<void> {
  * attachment settings that were visually proven in Stage 3. Only the color
  * differs, isolating multi-item rendering and custom dimensions from the test.
  */
-export async function showHpLayoutPrototype(token: Item): Promise<void> {
+export async function showHpLayoutPrototype(token: Item, thpValue = 8): Promise<void> {
+  if (!Number.isInteger(thpValue) || thpValue < 0 || thpValue > 999) {
+    OBR.notification.show("THP must be a whole number from 0 to 999.", "WARNING");
+    return;
+  }
   if (token.layer !== "CHARACTER" || token.type !== "IMAGE") {
     OBR.notification.show("Stage 4 requires one Character image token.", "WARNING");
     return;
@@ -453,8 +457,8 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     disableAutoZIndex: true,
     disableAttachmentBehavior: ["ROTATION"],
     text: {
-      plainText: "8",
-      richText: [{ type: "paragraph", children: [{ text: "8" }] }],
+      plainText: String(thpValue),
+      richText: [{ type: "paragraph", children: [{ text: String(thpValue) }] }],
       type: "PLAIN",
       width: badgeSize,
       height: badgeSize,
@@ -632,7 +636,7 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
       thpText: describe(thpTextConfirmed),
       fillPercent: 50,
       hpValue: "37 / 52",
-      thpValue: "8",
+      thpValue,
       allExist
     });
 

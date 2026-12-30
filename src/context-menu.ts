@@ -6,7 +6,6 @@ import {
   showHpDisplayPrototype,
   showHpAttachmentDiagnostic,
   showHpHorizontalAttachmentDiagnostic,
-  showHpLayoutPrototype,
   removeHpDisplayPrototype
 } from "./hp-display-prototype";
 
@@ -182,8 +181,9 @@ export async function registerContextMenu(): Promise<void> {
       label: "Test HP Layout Prototype (Stage 4)",
       filter: { min: 1, max: 1, roles: ["GM"], every: [{ key: "layer", value: "CHARACTER" }] }
     }],
-    async onClick(context) {
-      await runPrototypeAction(context, "Stage 4", showHpLayoutPrototype);
+    embed: {
+      url: assetUrl("hp-prototype.html"),
+      height: 160
     }
   });
 
