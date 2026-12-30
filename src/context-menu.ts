@@ -165,7 +165,7 @@ export async function registerContextMenu(): Promise<void> {
     }],
     async onClick(context) {
       if (context.items.length !== 1) return;
-      // Stage 4F: place the 80%-wide, 10%-high red track using world bounds near the lower edge.
+      // Stage 4H: add a 50% HP fill inside the world-bounds-positioned track.
       const { showHpLayoutPrototype } = await import("./hp-display-prototype");
       await showHpLayoutPrototype(context.items[0]);
     }

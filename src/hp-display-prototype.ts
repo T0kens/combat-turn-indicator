@@ -312,18 +312,18 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     !Number.isFinite(bounds.height) || bounds.height <= 0 ||
     !Number.isFinite(token.position.x) || !Number.isFinite(token.position.y)
   ) {
-    OBR.notification.show("Stage 4F stopped: invalid Token geometry.", "WARNING");
+    OBR.notification.show("Stage 4H stopped: invalid Token geometry.", "WARNING");
     return;
   }
 
   await removeDiagnosticsForToken(token.id);
 
-  // Add the two shapes in separate calls. Both use the exact Stage 3
-  // attachment configuration; blue stays centered while red moves down.
-  const baselineId = PREFIX + "stage4f-blue-reference-" + token.id;
+  // Add three shapes sequentially using the exact Stage 3 attachment configuration.
+  // The blue reference stays centered; the track and 50% fill sit near the lower edge.
+  const baselineId = PREFIX + "stage4h-blue-reference-" + token.id;
   const baseline: Shape = buildShape()
     .id(baselineId)
-    .name("HP Layout Stage 4F Blue Reference")
+    .name("HP Layout Stage 4H Blue Reference")
     .position({ x: token.position.x, y: token.position.y })
     .rotation(0)
     .attachedTo(token.id)
@@ -344,16 +344,14 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .strokeWidth(4)
     .build();
 
-  const redId = PREFIX + "stage4f-red-hp-track-" + token.id;
+  const trackWidth = bounds.width * 0.8;
+  const trackHeight = bounds.height * 0.1;
+  const barY = bounds.max.y - bounds.height * 0.035 - trackHeight / 2;
+  const redId = PREFIX + "stage4h-red-hp-track-" + token.id;
   const red: Shape = buildShape()
     .id(redId)
-    .name("HP Layout Stage 4F Red HP Track")
-    // Match the production renderer's world-bounds positioning model:
-    // center the bar horizontally and place it just inside the lower edge.
-    .position({
-      x: bounds.center.x,
-      y: bounds.max.y - bounds.height * 0.035 - (bounds.height * 0.1) / 2
-    })
+    .name("HP Layout Stage 4H Red HP Track")
+    .position({ x: bounds.center.x, y: barY })
     .rotation(0)
     .attachedTo(token.id)
     .disableAttachmentBehavior(["ROTATION"])
@@ -363,14 +361,41 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .disableHit(true)
     .disableAutoZIndex(true)
     .zIndex(token.zIndex + 1001)
-    .width(bounds.width * 0.8)
-    .height(bounds.height * 0.1)
+    .width(trackWidth)
+    .height(trackHeight)
+    .shapeType("RECTANGLE")
+    .fillColor("#762d36")
+    .fillOpacity(0.85)
+    .strokeOpacity(0)
+    .strokeWidth(0)
+    .build();
+
+  // 50% HP fill, anchored to the track's left edge.
+  const fillWidth = trackWidth * 0.5;
+  const fillId = PREFIX + "stage4h-red-hp-fill-" + token.id;
+  const fill: Shape = buildShape()
+    .id(fillId)
+    .name("HP Layout Stage 4H Red HP Fill")
+    .position({
+      x: bounds.center.x - trackWidth / 2 + fillWidth / 2,
+      y: barY
+    })
+    .rotation(0)
+    .attachedTo(token.id)
+    .disableAttachmentBehavior(["ROTATION"])
+    .layer("ATTACHMENT")
+    .locked(true)
+    .visible(true)
+    .disableHit(true)
+    .disableAutoZIndex(true)
+    .zIndex(token.zIndex + 1002)
+    .width(fillWidth)
+    .height(trackHeight)
     .shapeType("RECTANGLE")
     .fillColor("#d94b4b")
     .fillOpacity(0.95)
-    .strokeColor("#ffffff")
-    .strokeOpacity(1)
-    .strokeWidth(2)
+    .strokeOpacity(0)
+    .strokeWidth(0)
     .build();
 
   try {
@@ -378,16 +403,26 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     const baselineAdded = await OBR.scene.local.getItems([baselineId]);
     const baselineConfirmed = baselineAdded.find(item => item.id === baselineId);
     if (!baselineConfirmed) {
-      OBR.notification.show("Stage 4F failed: blue reference missing after first add.", "WARNING");
-      console.error("Stage 4F blue reference missing", { baselineId, tokenId: token.id, bounds });
+      OBR.notification.show("Stage 4H failed: blue reference missing after first add.", "WARNING");
+      console.error("Stage 4H blue reference missing", { baselineId, tokenId: token.id, bounds });
       return;
     }
 
-    // Separate insertion intentionally isolates batch-add behavior.
+    // Insert each layer separately, as proven in Stage 4C.
     await OBR.scene.local.addItems([red]);
-    const added = await OBR.scene.local.getItems([baselineId, redId]);
+    const trackAdded = await OBR.scene.local.getItems([redId]);
+    const trackConfirmed = trackAdded.find(item => item.id === redId);
+    if (!trackConfirmed) {
+      OBR.notification.show("Stage 4H failed: HP track missing after second add.", "WARNING");
+      console.error("Stage 4H HP track missing", { redId, tokenId: token.id, bounds });
+      return;
+    }
+
+    await OBR.scene.local.addItems([fill]);
+    const added = await OBR.scene.local.getItems([baselineId, redId, fillId]);
     const blueConfirmed = added.find(item => item.id === baselineId);
     const redConfirmed = added.find(item => item.id === redId);
+    const fillConfirmed = added.find(item => item.id === fillId);
 
     const describe = (item: Item | undefined) => item ? ({
       id: item.id,
@@ -401,23 +436,25 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
       disableAttachmentBehavior: item.disableAttachmentBehavior ?? []
     }) : null;
 
-    const bothExist = Boolean(blueConfirmed && redConfirmed);
-    console.info("Stage 4F HP track position diagnostic", {
+    const allExist = Boolean(blueConfirmed && redConfirmed && fillConfirmed);
+    console.info("Stage 4H HP fill diagnostic", {
       tokenId: token.id,
       bounds,
       blue: describe(blueConfirmed),
-      red: describe(redConfirmed),
-      bothExist
+      track: describe(redConfirmed),
+      fill: describe(fillConfirmed),
+      fillPercent: 50,
+      allExist
     });
 
     OBR.notification.show(
-      bothExist
-        ? "Stage 4F added: blue reference + red HP track moved down. Check the bar position."
-        : "Stage 4F warning: blue " + (blueConfirmed ? "found" : "missing") + ", red " + (redConfirmed ? "found" : "missing") + ". Check the extension console.",
-      bothExist ? "INFO" : "WARNING"
+      allExist
+        ? "Stage 4H added: blue reference + HP track + 50% red fill. Check the Token."
+        : "Stage 4H warning: blue " + (blueConfirmed ? "found" : "missing") + ", track " + (redConfirmed ? "found" : "missing") + ", fill " + (fillConfirmed ? "found" : "missing") + ". Check the extension console.",
+      allExist ? "INFO" : "WARNING"
     );
   } catch (error) {
-    console.error("Stage 4F HP track position diagnostic failed", error);
-    OBR.notification.show("Stage 4F failed while adding the two markers. Check the extension console.", "WARNING");
+    console.error("Stage 4H HP fill diagnostic failed", error);
+    OBR.notification.show("Stage 4H failed while adding the three layers. Check the extension console.", "WARNING");
   }
 }
