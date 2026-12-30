@@ -1,5 +1,5 @@
-import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
-import type { Item, Label, Shape } from "@owlbear-rodeo/sdk";
+import OBR, { buildShape } from "@owlbear-rodeo/sdk";
+import type { Item, Shape, Text } from "@owlbear-rodeo/sdk";
 import {
   PLAYER_HP_BAR_VISIBILITY_KEY,
   PLAYER_HP_BAR_DATA_KEY,
@@ -50,8 +50,8 @@ function makeShape(
     .disableHit(true)
     .disableAutoZIndex(true)
     .zIndex(token.zIndex + zOffset)
-    .width(Math.max(0.001, width))
-    .height(Math.max(0.001, height))
+    .width(width)
+    .height(height)
     .shapeType(shapeType)
     .fillColor(color)
     .fillOpacity(opacity)
@@ -69,45 +69,51 @@ function makeText(
   height: number,
   fontSize: number,
   value: string,
-  zOffset: number,
-  viewportScale: number
-): Label {
-  // Labels use screen-pixel dimensions. This keeps text readable while the token
-  // and its world-space shapes scale, and prevents attachment scaling from clipping glyphs.
-  const screenWidth = Math.max(1, width * viewportScale);
-  const screenHeight = Math.max(1, height * viewportScale);
-  const screenFontSize = Math.max(1, fontSize * viewportScale);
-  return buildLabel()
-    .id(id)
-    .name("Combat Stat Value")
-    .position({ x, y })
-    .attachedTo(token.id)
-    .layer("ATTACHMENT")
-    .locked(true)
-    .visible(true)
-    .disableHit(true)
-    .disableAutoZIndex(true)
-    .disableAttachmentBehavior(["ROTATION"])
-    .zIndex(token.zIndex + zOffset)
-    .plainText(value)
-    .width(screenWidth)
-    .height(screenHeight)
-    .padding(0)
-    .fontFamily("Roboto")
-    // Keep font size proportional to its world-space text box, as in the tested prototype.
-    .fontSize(screenFontSize)
-    .fontWeight(850)
-    .textAlign("CENTER")
-    .textAlignVertical("MIDDLE")
-    .lineHeight(1)
-    .fillColor(COLORS.text)
-    .fillOpacity(1)
-    .strokeOpacity(0)
-    .strokeWidth(0)
-    .backgroundColor("#000000")
-    .backgroundOpacity(0)
-    .cornerRadius(999)
-    .build();
+  zOffset: number
+): Text {
+  // Native TEXT uses Token/world-space dimensions and inherits Token scaling.
+  // Never multiply dimensions by viewport zoom.
+  return {
+    id,
+    name: "Combat Stat Value",
+    type: "TEXT",
+    visible: true,
+    locked: true,
+    createdUserId: OBR.player.id,
+    lastModified: new Date().toISOString(),
+    lastModifiedUserId: OBR.player.id,
+    zIndex: token.zIndex + zOffset,
+    position: { x, y },
+    rotation: 0,
+    scale: { x: 1, y: 1 },
+    metadata: {},
+    layer: "ATTACHMENT",
+    attachedTo: token.id,
+    disableHit: true,
+    disableAutoZIndex: true,
+    disableAttachmentBehavior: ["ROTATION"],
+    text: {
+      plainText: value,
+      richText: [{ type: "paragraph", children: [{ text: value }] }],
+      type: "PLAIN",
+      width,
+      height,
+      style: {
+        fillColor: COLORS.text,
+        fillOpacity: 1,
+        strokeColor: COLORS.text,
+        strokeOpacity: 0,
+        strokeWidth: 0,
+        textAlign: "CENTER",
+        textAlignVertical: "MIDDLE",
+        fontFamily: "Roboto",
+        fontSize,
+        fontWeight: 850,
+        lineHeight: 1,
+        padding: 0
+      }
+    }
+  };
 }
 
 async function removeAllOwnedDisplays(): Promise<void> {
@@ -140,19 +146,17 @@ function needsUpdate(oldItem: Item, nextItem: Item): boolean {
       JSON.stringify(oldShape.style) !== JSON.stringify(nextShape.style);
   }
 
-  if (oldItem.type === "LABEL" && nextItem.type === "LABEL") {
-    const oldLabel = oldItem as Label;
-    const nextLabel = nextItem as Label;
-    return JSON.stringify(oldLabel.text) !== JSON.stringify(nextLabel.text) ||
-      JSON.stringify(oldLabel.style) !== JSON.stringify(nextLabel.style);
+  if (oldItem.type === "TEXT" && nextItem.type === "TEXT") {
+    const oldText = oldItem as Text;
+    const nextText = nextItem as Text;
+    return JSON.stringify(oldText.text) !== JSON.stringify(nextText.text);
   }
 
   return true;
 }
 
 async function renderHpBars(): Promise<void> {
-  const [metadata, role, viewportScale] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole(), OBR.viewport.getScale()]);
-  const scale = Math.max(viewportScale, 0.01);
+  const [metadata, role] = await Promise.all([OBR.scene.getMetadata(), OBR.player.getRole()]);
   let percentages: Record<string, unknown> = {};
   let gmStats: Record<string, CombatStats> = {};
 
@@ -270,7 +274,7 @@ async function renderHpBars(): Promise<void> {
         schedule(makeText(
           textId, token, trackPosition.x, trackPosition.y,
           barWidth, barHeight, barHeight * 0.48,
-          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33, scale
+          `${exactStats.hp.current} / ${exactStats.hp.maximum}`, 33
         ));
       }
     }
@@ -300,7 +304,7 @@ async function renderHpBars(): Promise<void> {
         schedule(makeText(
           textId, token, position.x, position.y,
           badgeSize, badgeSize, badgeSize * 0.48,
-          indicator.value, 33, scale
+          indicator.value, 33
         ));
       });
     }

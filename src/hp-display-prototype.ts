@@ -1,5 +1,5 @@
-import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
-import type { Item, Label, Shape, Text } from "@owlbear-rodeo/sdk";
+import OBR, { buildShape } from "@owlbear-rodeo/sdk";
+import type { Item, Shape, Text } from "@owlbear-rodeo/sdk";
 
 const PREFIX = "combat-turn-indicator-hp-prototype-";
 
@@ -403,8 +403,8 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
   const badgeSize = Math.min(bounds.width, bounds.height) * 0.2;
   const badgeX = bounds.max.x - bounds.width * 0.045 - badgeSize / 2;
   const badgeY = barY - trackHeight / 2 - badgeSize / 2;
-  // Keep the circle at its calculated center. The Label glyph sits optically
-  // a little high, so move only the text down by 4% of the badge diameter.
+  // Keep the circle at its calculated center. Move only the value down
+  // by 4% of the badge diameter to correct its optical alignment.
   const badgePosition = { x: badgeX, y: badgeY };
   const thpTextPosition = { x: badgeX, y: badgeY + badgeSize * 0.04 };
   const thpBadgeId = PREFIX + "stage4l-thp-badge-" + token.id;
@@ -431,40 +431,49 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
     .build();
 
   const thpTextId = PREFIX + "stage4l-thp-value-" + token.id;
-  // Match the production renderer's Label sizing: labels use screen-pixel
-  // dimensions, while their anchor remains the same world position as the badge.
-  const viewportScale = Math.max(await OBR.viewport.getScale(), 0.01);
-  const labelSize = Math.max(1, badgeSize * viewportScale);
-  const thpText: Label = buildLabel()
-    .id(thpTextId)
-    .name("HP Layout Stage 4L THP Value")
-    .position(thpTextPosition)
-    .attachedTo(token.id)
-    .layer("ATTACHMENT")
-    .locked(true)
-    .visible(true)
-    .disableHit(true)
-    .disableAutoZIndex(true)
-    .disableAttachmentBehavior(["ROTATION"])
-    .zIndex(token.zIndex + 1005)
-    .plainText("8")
-    .width(labelSize)
-    .height(labelSize)
-    .padding(0)
-    .fontFamily("Roboto")
-    .fontSize(Math.max(1, badgeSize * 0.48 * viewportScale))
-    .fontWeight(850)
-    .textAlign("CENTER")
-    .textAlignVertical("MIDDLE")
-    .lineHeight(1)
-    .fillColor("#ffffff")
-    .fillOpacity(1)
-    .strokeOpacity(0)
-    .strokeWidth(0)
-    .backgroundColor("#000000")
-    .backgroundOpacity(0)
-    .cornerRadius(999)
-    .build();
+  // Use world-space dimensions derived only from the Token badge size.
+  // Native TEXT inherits Token scaling, so no viewport zoom compensation is used.
+  const thpText: Text = {
+    id: thpTextId,
+    name: "HP Layout Stage 4L THP Value",
+    type: "TEXT",
+    visible: true,
+    locked: true,
+    createdUserId: OBR.player.id,
+    lastModified: new Date().toISOString(),
+    lastModifiedUserId: OBR.player.id,
+    zIndex: token.zIndex + 1005,
+    position: thpTextPosition,
+    rotation: 0,
+    scale: { x: 1, y: 1 },
+    metadata: {},
+    layer: "ATTACHMENT",
+    attachedTo: token.id,
+    disableHit: true,
+    disableAutoZIndex: true,
+    disableAttachmentBehavior: ["ROTATION"],
+    text: {
+      plainText: "8",
+      richText: [{ type: "paragraph", children: [{ text: "8" }] }],
+      type: "PLAIN",
+      width: badgeSize,
+      height: badgeSize,
+      style: {
+        fillColor: "#ffffff",
+        fillOpacity: 1,
+        strokeColor: "#ffffff",
+        strokeOpacity: 0,
+        strokeWidth: 0,
+        textAlign: "CENTER",
+        textAlignVertical: "MIDDLE",
+        fontFamily: "Roboto",
+        fontSize: badgeSize * 0.48,
+        fontWeight: 850,
+        lineHeight: 1,
+        padding: 0
+      }
+    }
+  };
 
   const hpTextId = PREFIX + "stage4j-hp-value-" + token.id;
   const hpText: Text = {
@@ -501,7 +510,7 @@ export async function showHpLayoutPrototype(token: Item): Promise<void> {
         textAlign: "CENTER",
         textAlignVertical: "MIDDLE",
         fontFamily: "Roboto",
-        fontSize: Math.max(1, trackHeight * 0.48),
+        fontSize: trackHeight * 0.48,
         fontWeight: 850,
         lineHeight: 1,
         padding: 0
